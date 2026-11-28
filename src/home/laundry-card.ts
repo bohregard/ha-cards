@@ -7,6 +7,7 @@ import {
   machineStatus,
   minutesText,
   runTimes,
+  statusCycle,
   type LaundryTone,
   type MachineStatus,
   type RunTimes,
@@ -17,11 +18,28 @@ export interface LaundryMachineConfig {
   name: string;
   icon?: string;
   /** On while the machine runs: a plug's binary sensor, or a helper set from its power. */
-  running: string;
+  running?: string;
   /** Watts, shown while it runs. */
   power?: string;
   /** An LG ThinQ appliance sensor (smartthinq_sensors), for the cycle, time left, door and errors. */
   appliance?: string;
+  /**
+   * Instead of `running`: the machine's own status sensor (e.g. Off, Drying, Cooling, Paused, End),
+   * with the rest in separate entities.
+   */
+  status?: string;
+  running_states?: string[];
+  /** Done with the load still inside: "Waiting to be unloaded" for as long as it lasts. */
+  finished_states?: string[];
+  paused_states?: string[];
+  error_states?: string[];
+  course?: string;
+  /** Minutes left, and the cycle's estimated total. */
+  remaining?: string;
+  total?: string;
+  /** On while the machine reports an error, and its message. */
+  error?: string;
+  error_message?: string;
 }
 
 export interface LaundryCardConfig {
@@ -33,6 +51,11 @@ export interface LaundryCardConfig {
 }
 
 const HOUR = 3_600_000;
+const RUNNING_STATES = ["Drying", "Cooling", "Paused", "Washing", "Rinsing", "Spinning", "Running"];
+const FINISHED_STATES = ["End", "Wrinkle care"];
+const PAUSED_STATES = ["Paused"];
+const ERROR_STATES = ["Error"];
+const NO_MESSAGE = ["ok", "-", "none", "unknown", "unavailable", ""];
 const TICK_MS = 30_000;
 const ICON_CLASS: Record<LaundryTone, string> = { error: "bad", warn: "due", active: "air", ok: "ok", idle: "" };
 
@@ -90,10 +113,21 @@ export class BrinstarLaundryCard extends BaseCard<LaundryCardConfig> {
   }
 
   setConfig(config: LaundryCardConfig) {
-    if (!Array.isArray(config?.machines) || !config.machines.length || config.machines.some((m) => !m?.running)) {
-      throw new Error("Set `machines`: each needs a `name` and a `running` entity");
+    if (!Array.isArray(config?.machines) || !config.machines.length || config.machines.some((m) => !m?.running && !m?.status)) {
+      throw new Error("Set `machines`: each needs a `name` and a `running` or `status` entity");
     }
     this.config = config;
+  }
+
+  /** The entity whose history times each run. */
+  private source(m: LaundryMachineConfig): string {
+    return (m.status ?? m.running)!;
+  }
+
+  private isRunning(m: LaundryMachineConfig): (state: string) => boolean {
+    if (!m.status) return (state) => state === "on";
+    const states = m.running_states ?? RUNNING_STATES;
+    return (state) => states.includes(state);
   }
 
   getCardSize() {
@@ -116,40 +150,64 @@ export class BrinstarLaundryCard extends BaseCard<LaundryCardConfig> {
   }
 
   protected watched() {
-    return (this.config?.machines ?? []).flatMap((m) => [m.running, m.power, m.appliance]);
+    return (this.config?.machines ?? []).flatMap((m) => [
+      m.running, m.status, m.power, m.appliance, m.course, m.remaining, m.total, m.error, m.error_message,
+    ]);
   }
 
   /** A start or finish fetches history again. */
   protected historyKey() {
-    return (this.config?.machines ?? []).map((m) => this.st(m.running)?.state ?? "").join("|");
+    return (this.config?.machines ?? []).map((m) => this.st(this.source(m))?.state ?? "").join("|");
   }
 
   protected async loadHistory() {
     if (!this.hass || !this.config) return;
     const now = Date.now();
-    this.times = await fetchHistory(this.hass, this.config.machines.map((m) => m.running), now - 24 * HOUR, now, true);
+    this.times = await fetchHistory(this.hass, this.config.machines.map((m) => this.source(m)), now - 24 * HOUR, now, true);
   }
 
   private runTimes(m: LaundryMachineConfig): RunTimes {
-    const live = this.st(m.running);
+    const id = this.source(m);
+    const live = this.st(id);
     const t = Date.parse(live?.last_changed ?? live?.last_updated ?? "");
-    return runTimes(this.times[m.running] ?? [], live && Number.isFinite(t) ? { t, s: live.state } : undefined);
+    return runTimes(this.times[id] ?? [], live && Number.isFinite(t) ? { t, s: live.state } : undefined, this.isRunning(m));
+  }
+
+  /** For a status-sensor machine: its cycle, error, and whether it's paused or finished. */
+  private statusParts(m: LaundryMachineConfig) {
+    const state = this.val(m.status);
+    if (!m.status || state === undefined) return { details: !!m.status };
+    const message = this.val(m.error_message);
+    const error = this.on(m.error) || (m.error_states ?? ERROR_STATES).includes(state)
+      ? (message && !NO_MESSAGE.includes(message.toLowerCase()) ? message : "Error")
+      : undefined;
+    return {
+      details: true,
+      error,
+      cycle: this.isRunning(m)(state)
+        ? statusCycle({ course: this.val(m.course), phase: state, remaining: this.val(m.remaining), total: this.val(m.total) })
+        : undefined,
+      paused: (m.paused_states ?? PAUSED_STATES).includes(state),
+      finished: (m.finished_states ?? FINISHED_STATES).includes(state),
+    };
   }
 
   private status(m: LaundryMachineConfig): MachineStatus {
+    const live = this.st(this.source(m))?.state;
     return machineStatus({
       name: m.name,
-      running: this.on(m.running),
+      running: live !== undefined && this.isRunning(m)(live),
       times: this.runTimes(m),
       watts: this.num(m.power),
       appliance: this.st(m.appliance),
+      ...this.statusParts(m),
       now: this.now,
       doneMs: (this.config?.done_hours ?? 4) * HOUR,
     });
   }
 
   private moreInfo(m: LaundryMachineConfig) {
-    const entityId = m.appliance && this.st(m.appliance) ? m.appliance : m.running;
+    const entityId = m.appliance && this.st(m.appliance) ? m.appliance : this.source(m);
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
 
@@ -187,7 +245,7 @@ export class BrinstarLaundryCard extends BaseCard<LaundryCardConfig> {
       ${pct !== undefined
         ? html`<div class="meter run" role="progressbar" aria-label="${m.name} cycle" aria-valuenow=${pct} aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`
         : nothing}
-      ${s.noDetails ? html`<span class="line note">No cycle details from LG ThinQ</span>` : nothing}
+      ${s.noDetails ? html`<span class="line note">${m.status ? "No cycle details yet" : "No cycle details from LG ThinQ"}</span>` : nothing}
     </button>`;
   }
 }

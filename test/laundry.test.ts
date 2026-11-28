@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   headline,
   lgCycle,
+  statusCycle,
   machineStatus,
   minutesText,
   parseDuration,
@@ -144,5 +145,77 @@ describe("headline", () => {
   it("says when everything is idle", () => {
     expect(headline([s("Washer", {}), s("Dryer", {})])).toEqual({ tone: "idle", text: "Both idle" });
     expect(headline([s("Washer", {})]).text).toBe("Idle");
+  });
+});
+
+
+// Appliances that report through separate entities (e.g. a status enum sensor).
+const RUNNING = ["Drying", "Cooling", "Paused"];
+const isRunning = (s: string) => RUNNING.includes(s);
+
+describe("runTimes with a status sensor", () => {
+  it("treats every running status as one run, skipping blips", () => {
+    const rows = [{ t: at(300), s: "Off" }, { t: at(250), s: "Standby" }, { t: at(42), s: "Drying" },
+      { t: at(30), s: "unavailable" }, { t: at(30), s: "Drying" }, { t: at(5), s: "Cooling" }];
+    expect(runTimes(rows, undefined, isRunning)).toEqual({ since: at(42), finished: undefined });
+  });
+
+  it("ends the run at the first status that isn't running", () => {
+    const rows = [{ t: at(300), s: "Off" }, { t: at(80), s: "Drying" }, { t: at(12), s: "End" },
+      { t: at(10), s: "Wrinkle care" }, { t: at(2), s: "Off" }];
+    expect(runTimes(rows, undefined, isRunning)).toEqual({ since: undefined, finished: at(12) });
+  });
+});
+
+describe("statusCycle", () => {
+  it("builds the cycle from separate entities", () => {
+    const c = statusCycle({ course: "Towels", phase: "Drying", remaining: "23", total: "65" });
+    expect(c).toMatchObject({ course: "Towels", phase: "Drying", left: 23 });
+    expect(c!.progress).toBeCloseTo(42 / 65);
+  });
+
+  it("leaves out what it can't read", () => {
+    expect(statusCycle({ course: "unknown", phase: "Drying", remaining: "x", total: "0" }))
+      .toEqual({ course: undefined, phase: "Drying", left: undefined, progress: undefined });
+    expect(statusCycle({ course: "Not selected", phase: "Cooling", remaining: "5", total: undefined }))
+      .toEqual({ course: undefined, phase: "Cooling", left: 5, progress: undefined });
+    expect(statusCycle({ phase: undefined })).toBeUndefined();
+  });
+});
+
+describe("machineStatus from status entities", () => {
+  it("uses the given cycle, and flags a missing one when details are expected", () => {
+    const cycle = statusCycle({ course: "Towels", phase: "Drying", remaining: "23", total: "65" });
+    expect(machineStatus(machine({ running: true, times: { since: at(42) }, cycle, details: true }))).toMatchObject({
+      state: "running", detail: "Towels · Drying", left: 23, noDetails: false,
+    });
+    expect(machineStatus(machine({ running: true, details: true })).noDetails).toBe(true);
+  });
+
+  it("says paused in the headline too", () => {
+    const paused = machineStatus(machine({ name: "Dryer", running: true, paused: true, times: { since: at(42) },
+      cycle: statusCycle({ phase: "Paused", remaining: "23", total: "65" }) }));
+    expect(headline([{ name: "Dryer", status: paused }])).toEqual({ tone: "warn", text: "Dryer paused · 23 min left" });
+    const noTime = machineStatus(machine({ name: "Dryer", running: true, paused: true, times: { since: at(42) } }));
+    expect(headline([{ name: "Dryer", status: noTime }]).text).toBe("Dryer paused · 42 min");
+  });
+
+  it("says Paused in amber", () => {
+    expect(machineStatus(machine({ running: true, paused: true, times: { since: at(42) } }))).toMatchObject({
+      state: "running", tone: "warn", line: "Paused · 42 min",
+    });
+  });
+
+  it("waits to be unloaded for as long as the machine says it's finished", () => {
+    expect(machineStatus(machine({ finished: true, times: { finished: at(300) } }))).toMatchObject({
+      state: "unload", tone: "warn", line: "Waiting to be unloaded", detail: "Done 5 h ago",
+    });
+    expect(machineStatus(machine({ finished: true })).detail).toBeUndefined();
+  });
+
+  it("shows a given error", () => {
+    expect(machineStatus(machine({ error: "Temperature sensor error (tE1)" }))).toMatchObject({
+      state: "error", tone: "error", line: "Error · Temperature sensor error (tE1)",
+    });
   });
 });
