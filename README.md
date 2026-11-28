@@ -277,6 +277,7 @@ Washer and dryer state from a "running" entity per machine: a smart plug's binar
 - Each machine says Running and for how long, with its watts. When LG reports a cycle, it adds the course and phase, the time left and a progress meter. When the machine runs but LG reports nothing (e.g. offline in ThinQ), it says so.
 - After a run, "Done … ago" lasts `done_hours` (4 by default). With an LG washer that has updated since the run ended and reports its door shut, it says "Waiting to be unloaded" until the door opens.
 - Run times come from the recorder's history of the running entity, skipping `unavailable` blips, so an HA restart doesn't reset them. Tapping a machine opens its LG entity, or its running entity.
+- A machine can instead give its own `status` sensor, with the rest in separate entities (e.g. an LG appliance on a local MQTT bridge). It runs while the status is in `running_states`, shows Paused in amber for `paused_states`, says "Waiting to be unloaded" for as long as it's in `finished_states` (no time limit), and reports an error from `error` (on) with `error_message`, or a status in `error_states`. `remaining` and `total` are minutes.
 
 ```yaml
 type: custom:brinstar-laundry-card
@@ -288,11 +289,19 @@ machines:
     running: binary_sensor.washer_running
     power: sensor.washer_power           # optional
     appliance: sensor.washer             # optional, LG ThinQ
-  - name: Dryer
+  - name: Dryer                            # through a status sensor and separate entities
     icon: mdi:tumble-dryer
-    running: input_boolean.dryer_running
+    status: sensor.dryer_status
+    running_states: [Drying, Cooling, Paused] # default adds Washing, Rinsing, Spinning, Running
+    finished_states: [End, Wrinkle care]      # the default
+    paused_states: [Paused]                   # the default
+    error_states: [Error]                     # the default
+    course: sensor.dryer_course
+    remaining: sensor.dryer_remaining_time    # minutes
+    total: sensor.dryer_initial_time_estimate # minutes
+    error: binary_sensor.dryer_error
+    error_message: sensor.dryer_error_message
     power: sensor.dryer_power
-    appliance: sensor.dryer
 ```
 
 ## Development
