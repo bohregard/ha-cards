@@ -434,11 +434,11 @@
 
     // The same, with the dryer on a status sensor plus separate entities (e.g. a local MQTT bridge).
     const DS = "sensor.dry_status", DC = "sensor.dry_course", DRem = "sensor.dry_remaining", DT = "sensor.dry_total";
-    const DE = "binary_sensor.dry_error", DM = "sensor.dry_error_message";
+    const DE = "binary_sensor.dry_error", DM = "sensor.dry_error_message", DDl = "sensor.dry_downloaded_course";
     const LdS = { ...Ld, machines: [Ld.machines[0], {
       name: "Dryer", icon: "mdi:tumble-dryer", status: DS, power: DP,
       running_states: ["Drying", "Cooling", "Paused"], finished_states: ["End", "Wrinkle care"],
-      course: DC, remaining: DRem, total: DT, error: DE, error_message: DM,
+      course: DC, downloaded_course: DDl, remaining: DRem, total: DT, error: DE, error_message: DM,
     }] };
     const statusHist = (dryer) => {
       const rows = (pts) => pts.map(([s, min]) => ({ s, lu: (Date.now() - min * 60000) / 1000 }));
@@ -448,6 +448,7 @@
       base(st, { dWatts: o.watts ?? 3.4 });
       put(st, DS, status, {}, o.changed ?? 5);
       put(st, DC, o.course ?? "Towels", {}, 60);
+      put(st, DDl, o.downloaded ?? "Not selected", {}, 60);
       put(st, DRem, String(o.left ?? 0), { unit_of_measurement: "min" }, 1);
       put(st, DT, String(o.total ?? 0), { unit_of_measurement: "min" }, 60);
       put(st, DE, o.error ? "on" : "off", {}, 60);
@@ -458,6 +459,8 @@
       cases: {
         "dryer drying": { replies: statusHist([["Off", 1440], ["Standby", 50], ["Drying", 42]]),
           mutate: (_s, st) => dryer(st, "Drying", { changed: 42, watts: 5412, left: 23, total: 65 }) },
+        "dryer downloaded course": { replies: statusHist([["Off", 1440], ["Standby", 50], ["Drying", 30]]),
+          mutate: (_s, st) => dryer(st, "Drying", { changed: 30, watts: 5390, left: 35, total: 65, course: "Downloaded", downloaded: "Super Dry" }) },
         "dryer paused": { replies: statusHist([["Off", 1440], ["Drying", 42], ["Paused", 3]]),
           mutate: (_s, st) => dryer(st, "Paused", { changed: 3, watts: 6, left: 23, total: 65 }) },
         "dryer done, wrinkle care": { replies: statusHist([["Off", 1440], ["Drying", 80], ["End", 25], ["Wrinkle care", 20]]),

@@ -297,6 +297,7 @@ machines:
     paused_states: [Paused]                   # the default
     error_states: [Error]                     # the default
     course: sensor.dryer_course
+    downloaded_course: sensor.dryer_downloaded_course # optional: named instead of "Downloaded"
     remaining: sensor.dryer_remaining_time    # minutes
     total: sensor.dryer_initial_time_estimate # minutes
     error: binary_sensor.dryer_error

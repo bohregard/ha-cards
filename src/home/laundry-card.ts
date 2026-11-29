@@ -34,6 +34,8 @@ export interface LaundryMachineConfig {
   paused_states?: string[];
   error_states?: string[];
   course?: string;
+  /** The course's name when `course` reads "Downloaded" (LG's downloaded courses). */
+  downloaded_course?: string;
   /** Minutes left, and the cycle's estimated total. */
   remaining?: string;
   total?: string;
@@ -151,7 +153,8 @@ export class BrinstarLaundryCard extends BaseCard<LaundryCardConfig> {
 
   protected watched() {
     return (this.config?.machines ?? []).flatMap((m) => [
-      m.running, m.status, m.power, m.appliance, m.course, m.remaining, m.total, m.error, m.error_message,
+      m.running, m.status, m.power, m.appliance, m.course, m.downloaded_course, m.remaining, m.total, m.error,
+      m.error_message,
     ]);
   }
 
@@ -185,7 +188,8 @@ export class BrinstarLaundryCard extends BaseCard<LaundryCardConfig> {
       details: true,
       error,
       cycle: this.isRunning(m)(state)
-        ? statusCycle({ course: this.val(m.course), phase: state, remaining: this.val(m.remaining), total: this.val(m.total) })
+        ? statusCycle({ course: this.val(m.course), downloaded: this.val(m.downloaded_course), phase: state,
+          remaining: this.val(m.remaining), total: this.val(m.total) })
         : undefined,
       paused: (m.paused_states ?? PAUSED_STATES).includes(state),
       finished: (m.finished_states ?? FINISHED_STATES).includes(state),
