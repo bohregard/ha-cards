@@ -305,6 +305,29 @@ machines:
     power: sensor.dryer_power
 ```
 
+## Fridge card
+
+A fridge at a glance, built for an LG fridge on a local MQTT bridge, with the power from its smart plug. It only shows; tapping a part opens its entity (the card itself opens the door sensor).
+
+- The headline goes: no power (ember, from `problem`), then an open door ("Door open", amber from 2 minutes, ember from 5), then a filter to replace ("Replace both filters", "Water filter at 7%"), then "Door closed". The watts sit at the right.
+- The fridge and freezer share one panel, like the fridge's own: each set temperature (marked "set": LG reports what they're set to, not a reading), with the water dispensed today under the fridge and Ice Plus under the freezer.
+- Filters: life left as a meter; amber "replace soon" at 10% or less, and "Replace" at 0.
+- Water today is how much the `water` counter went up since midnight, from the recorder; a drop counts as the counter starting again.
+
+```yaml
+type: custom:brinstar-fridge-card
+title: Fridge                              # optional
+door: binary_sensor.fridge_door            # on while any door is open
+fridge: number.fridge_temperature          # optional, set point
+freezer: number.freezer_temperature        # optional, set point
+ice_plus: switch.fridge_ice_plus           # optional
+water: sensor.fridge_water_dispensed       # optional, a running total
+water_filter: sensor.fridge_water_filter   # optional, percent left
+air_filter: sensor.fridge_fresh_air_filter # optional, percent left
+power: sensor.fridge_plug_power            # optional
+problem: binary_sensor.fridge_problem      # optional, on when it has no power
+```
+
 ## Development
 
 ```sh

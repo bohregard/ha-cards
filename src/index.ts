@@ -1,4 +1,5 @@
 import { BrinstarEnergyCard } from "./home/energy-card";
+import { BrinstarFridgeCard } from "./home/fridge-card";
 import { BrinstarLaundryCard } from "./home/laundry-card";
 import { BrinstarLightsCard } from "./home/lights-card";
 import { BrinstarClimateCard } from "./home/climate-card";
@@ -61,6 +62,12 @@ const CARDS: [string, CustomElementConstructor, string, string][] = [
     BrinstarLaundryCard,
     "Brinstar Laundry Card",
     "Washer and dryer: running and for how long, power, cycle and time left from LG ThinQ, done, and waiting to be unloaded.",
+  ],
+  [
+    "brinstar-fridge-card",
+    BrinstarFridgeCard,
+    "Brinstar Fridge Card",
+    "A fridge at a glance: the door and how long it's been open, no power, filter life, set temperatures, Ice Plus and water used today.",
   ],
   ["brinstar-energy-card", BrinstarEnergyCard, "Brinstar Energy Card", "Whole-house power, amps, legs, today's energy and the circuits using it, from a CT energy monitor."],
 ];

@@ -472,6 +472,49 @@
     };
   }
 
+  // Fridge: a made-up fridge on a local MQTT bridge, with its plug's power and no-power sensor.
+  {
+    const FD = "binary_sensor.icebox_door", FT = "number.icebox_fridge_temperature", FZ = "number.icebox_freezer_temperature";
+    const FI = "switch.icebox_ice_plus", FW = "sensor.icebox_water_dispensed", FWF = "sensor.icebox_water_filter";
+    const FAF = "sensor.icebox_fresh_air_filter", FP = "sensor.icebox_plug_power", FX = "binary_sensor.icebox_problem";
+    const isoAgo = (min) => new Date(Date.now() - min * 60000).toISOString();
+    const put = (states, id, state, attrs = {}, changedMin = 600) => {
+      states[id] = { entity_id: id, state, attributes: attrs, last_changed: isoAgo(changedMin), last_updated: isoAgo(changedMin) };
+    };
+    // Today's water counter: [[gallons, minutes ago], ...], the first being the state at midnight.
+    const water = (pts) => ({ [`history|${FW}`]: { [FW]: pts.map(([v, min]) => ({ s: String(v), lu: (Date.now() - min * 60000) / 1000 })) } });
+    const fridge = (st, o = {}) => {
+      put(st, FD, o.door ?? (o.open ? "on" : "off"), { device_class: "door" }, o.openMin ?? 45);
+      put(st, FT, String(o.fridge ?? 37), { unit_of_measurement: "°F", min: 33, max: 43 });
+      put(st, FZ, String(o.freezer ?? 0), { unit_of_measurement: "°F", min: -7, max: 5 });
+      put(st, FI, o.ice ? "on" : "off");
+      put(st, FW, String(o.water ?? 4.6), { unit_of_measurement: "gal", device_class: "water" }, 5);
+      put(st, FWF, String(o.wf ?? 64), { unit_of_measurement: "%" });
+      put(st, FAF, String(o.af ?? 81), { unit_of_measurement: "%" });
+      put(st, FP, String(o.watts ?? 82.1), { unit_of_measurement: "W" }, 1);
+      put(st, FX, o.noPower ? "on" : "off");
+    };
+    const today = water([[4.1, 600], [4.3, 200], [4.6, 5]]);
+    SUITES.fridge = {
+      config: { type: "custom:brinstar-fridge-card", door: FD, fridge: FT, freezer: FZ, ice_plus: FI, water: FW,
+        water_filter: FWF, air_filter: FAF, power: FP, problem: FX },
+      cases: {
+        "all quiet": { replies: today, mutate: (_s, st) => fridge(st) },
+        "door open 1 min": { replies: today, mutate: (_s, st) => fridge(st, { open: true, openMin: 1 }) },
+        "door open 3 min": { replies: today, mutate: (_s, st) => fridge(st, { open: true, openMin: 3 }) },
+        "door open 7 min": { replies: today, mutate: (_s, st) => fridge(st, { open: true, openMin: 7, watts: 141 }) },
+        "both filters due, no water yet": { replies: water([[0.26, 60]]),
+          mutate: (_s, st) => fridge(st, { wf: 0, af: 0, water: 0.26 }) },
+        "water filter low, Ice Plus on": { replies: today, mutate: (_s, st) => fridge(st, { wf: 7, ice: true, freezer: -2 }) },
+        "no power": { replies: today, mutate: (_s, st) => fridge(st, { noPower: true, watts: 0 }) },
+        "nothing reporting": { mutate: (_s, st) => {
+          fridge(st, { door: "unavailable" });
+          for (const id of [FT, FZ, FI, FW, FWF, FAF, FP]) st[id].state = "unavailable";
+        } },
+      },
+    };
+  }
+
   const app = document.getElementById("app");
   for (const [suite, { config, cases, w }] of Object.entries(SUITES)) {
     if (q.get("only") && q.get("only") !== suite) continue;
