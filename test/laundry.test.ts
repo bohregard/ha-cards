@@ -174,6 +174,12 @@ describe("statusCycle", () => {
     expect(c!.progress).toBeCloseTo(42 / 65);
   });
 
+  it("names a downloaded course instead of saying Downloaded", () => {
+    expect(statusCycle({ course: "Downloaded", downloaded: "Small Load", phase: "Washing" })?.course).toBe("Small Load");
+    expect(statusCycle({ course: "downloaded", downloaded: "Not selected", phase: "Washing" })?.course).toBe("downloaded");
+    expect(statusCycle({ course: "Normal", downloaded: "Small Load", phase: "Washing" })?.course).toBe("Normal");
+  });
+
   it("leaves out what it can't read", () => {
     expect(statusCycle({ course: "unknown", phase: "Drying", remaining: "x", total: "0" }))
       .toEqual({ course: undefined, phase: "Drying", left: undefined, progress: undefined });

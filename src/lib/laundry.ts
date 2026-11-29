@@ -120,14 +120,20 @@ function minutes(v: unknown): number | undefined {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
-/** The cycle from separate entities: the status as the phase, minutes left and the total. */
-export function statusCycle(v: { course?: unknown; phase?: unknown; remaining?: unknown; total?: unknown }): Cycle | undefined {
+/**
+ * The cycle from separate entities: the status as the phase, minutes left and the total. LG reports
+ * a downloaded course as "Downloaded", with its name in `downloaded`.
+ */
+export function statusCycle(v: {
+  course?: unknown; downloaded?: unknown; phase?: unknown; remaining?: unknown; total?: unknown;
+}): Cycle | undefined {
   const phase = text(v.phase);
   if (!phase) return undefined;
   const left = minutes(v.remaining);
   const total = minutes(v.total);
   const progress = left !== undefined && total ? Math.min(1, Math.max(0, (total - left) / total)) : undefined;
-  return { course: text(v.course), phase, left, progress };
+  const course = text(v.course);
+  return { course: course?.toLowerCase() === "downloaded" ? text(v.downloaded) ?? course : course, phase, left, progress };
 }
 
 /** LG's current cycle, only while it reports one. */
