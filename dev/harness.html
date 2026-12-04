@@ -8,7 +8,7 @@
   Visual harness for the pet cards. Serve the repo root over HTTP (python3 -m http.server)
   and open /dev/harness.html. Needs dev/fixture.json (recorded from a real Home Assistant,
   git-ignored) and a built dist/brinstar-cards.js.
-  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|credit-cards
+  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|credit-cards|laundry|fridge|purifier
   The Home cards (rooms, pets, weather, energy) also need dev/fixture-home.json, written by the
   workspace's recorder with that house's card configs; it is merged over fixture.json.
 -->
@@ -511,6 +511,36 @@
           fridge(st, { door: "unavailable" });
           for (const id of [FT, FZ, FI, FW, FWF, FAF, FP]) st[id].state = "unavailable";
         } },
+      },
+    };
+  }
+
+  // Purifier: a made-up Winix-style purifier (PlasmaWave folded into its presets).
+  {
+    const PE = "fan.den_purifier", PQ = "sensor.den_purifier_air_quality", PF = "sensor.den_purifier_filter_life";
+    const PRESETS = ["Auto", "Auto (PlasmaWave off)", "Manual", "Manual (PlasmaWave off)", "Sleep"];
+    const put = (states, id, state, attrs = {}) => {
+      const t = new Date(Date.now() - 3600000).toISOString();
+      states[id] = { entity_id: id, state, attributes: attrs, last_changed: t, last_updated: t };
+    };
+    const purifier = (st, o = {}) => {
+      put(st, PE, o.state ?? "on", { friendly_name: "Den purifier", preset_modes: PRESETS, preset_mode: o.preset ?? "Auto",
+        percentage: o.pct ?? null, percentage_step: 25, supported_features: 57 });
+      put(st, PQ, String(o.air ?? 1), { options: [1, 2, 3, 4], device_class: "enum" });
+      put(st, PF, String(o.filter ?? 65), { unit_of_measurement: "%" });
+    };
+    SUITES.purifier = {
+      config: { type: "custom:brinstar-purifier-card", entity: PE, name: "Air purifier", air_quality: PQ, filter: PF },
+      cases: {
+        "auto, PlasmaWave, air good": (_s, st) => purifier(st),
+        "high, PlasmaWave off, air fair": (_s, st) => purifier(st, { preset: "Manual (PlasmaWave off)", pct: 75, air: 2 }),
+        "turbo, air very poor": (_s, st) => purifier(st, { preset: "Manual", pct: 100, air: 4 }),
+        "sleep": (_s, st) => purifier(st, { preset: "Sleep" }),
+        "off": (_s, st) => purifier(st, { state: "off", preset: "Auto (PlasmaWave off)" }),
+        "filter low": (_s, st) => purifier(st, { filter: 8, air: 3 }),
+        "replace filter, off": (_s, st) => purifier(st, { state: "off", filter: 0 }),
+        "offline": (_s, st) => { purifier(st); st[PE].state = "unavailable"; st[PQ].state = "unavailable"; st[PF].state = "unavailable"; },
+        "no sensors": { config: { type: "custom:brinstar-purifier-card", entity: PE }, mutate: (_s, st) => purifier(st) },
       },
     };
   }

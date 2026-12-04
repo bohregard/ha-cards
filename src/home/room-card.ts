@@ -17,6 +17,10 @@ export interface RoomCardConfig {
   humidity?: string;
   pm25?: string;
   voc?: string;
+  /** An air quality level (1–4 or Good, Fair, Poor, Very poor), e.g. from a purifier. */
+  air_quality?: string;
+  /** The purifier that reports `air_quality`: its level counts only while this is on. */
+  air_quality_while?: string;
   /** Frigate camera names whose person/cat/dog occupancy counts for this room. */
   frigate?: string[];
   navigation_path?: string;
@@ -66,7 +70,7 @@ export class BrinstarRoomCard extends BaseCard<RoomCardConfig> {
   protected watched() {
     const c = this.config!;
     return [
-      c.light, ...(c.lights ?? []), c.temperature, c.humidity, c.pm25, c.voc,
+      c.light, ...(c.lights ?? []), c.temperature, c.humidity, c.pm25, c.voc, c.air_quality, c.air_quality_while,
       ...(c.frigate ?? []).flatMap((cam) => OBJECTS.map((o) => `binary_sensor.${cam}_${o}_occupancy`)),
     ];
   }
@@ -91,7 +95,8 @@ export class BrinstarRoomCard extends BaseCard<RoomCardConfig> {
       lights.length ? (onCount ? `${onCount} on` : "Lights off") : c.light ? (lit ? "On" : "Off") : undefined,
     ].filter(Boolean);
     const seen = detections(this.hass.states, c.frigate ?? []);
-    const air = airSummary({ pm25: this.num(c.pm25), voc: this.num(c.voc) });
+    const quality = !c.air_quality_while || this.on(c.air_quality_while) ? this.val(c.air_quality) : undefined;
+    const air = airSummary({ pm25: this.num(c.pm25), voc: this.num(c.voc), quality });
     const lightName = light?.attributes.friendly_name ?? `${c.name} light`;
     const offline = !!c.light && (!light || light.state === "unavailable");
 

@@ -115,7 +115,7 @@ One room at a glance, sized for a two-column grid on a phone.
 - The room's icon is its one action: it toggles the main light and glows while it's on.
 - Temperature, humidity and how many of the room's lights are on.
 - What Frigate sees right now (person, cat or dog) from any of the room's cameras. Nothing shows when nothing is there.
-- The air, when the room has the sensors: "Air good", or the worst reading in amber or red. PM2.5 uses the 2024 EPA AQI breakpoints and VOC the Sensirion index.
+- The air, when the room has the sensors: "Air good", or the worst reading in amber or red. PM2.5 uses the 2024 EPA AQI breakpoints and VOC the Sensirion index. An `air_quality` level (1–4, or Good, Fair, Poor, Very poor, as a Winix purifier reports it) reads "Air fair" or "Air poor"; with `air_quality_while` it counts only while that purifier is on, since an off purifier keeps its last level.
 - Anywhere else on the card opens `navigation_path`.
 
 ```yaml
@@ -128,6 +128,8 @@ temperature: sensor.kitchen_temperature  # optional
 humidity: sensor.kitchen_humidity        # optional
 pm25: sensor.kitchen_pm25                # optional
 voc: sensor.kitchen_voc_index            # optional
+air_quality: sensor.purifier_air_quality # optional, a 1–4 level
+air_quality_while: fan.purifier          # optional, the purifier that reports it
 frigate: [kitchen]                       # optional, Frigate camera names
 navigation_path: /dashboard-home/kitchen # optional
 ```
@@ -326,6 +328,25 @@ water_filter: sensor.fridge_water_filter   # optional, percent left
 air_filter: sensor.fridge_fresh_air_filter # optional, percent left
 power: sensor.fridge_plug_power            # optional
 problem: binary_sensor.fridge_problem      # optional, on when it has no power
+```
+
+## Purifier card
+
+One air purifier, built for Winix (its integration folds PlasmaWave into the presets: "Auto", "Auto (PlasmaWave off)", "Manual", "Manual (PlasmaWave off)", "Sleep"). Other purifier fans with Auto or Sleep presets and speeds work too, without the PlasmaWave switch.
+
+- The icon is the power switch. Turning on goes back to the mode it was in, since Winix's own turn-on always picks Auto.
+- One row of Auto, Sleep and each speed (Low, Med, High, Turbo on a four-speed purifier); a speed puts it in manual. In Auto and Sleep the purifier picks its own speed, which it doesn't report.
+- PlasmaWave switches on and off while it runs in Auto or at a set speed. Sleep doesn't report it.
+- The air quality while it runs: "Air good" muted, "Air fair" amber, "Air poor" or "Air very poor" ember, with its step on the 1–4 scale. It's hidden while off, because an off purifier keeps reporting its last level.
+- Filter life as a meter; amber "replace soon" at 10% or less, and "Replace" at 0.
+- Offline greys out the controls. Anywhere else on the card opens the purifier's dialog.
+
+```yaml
+type: custom:brinstar-purifier-card
+entity: fan.living_room_purifier
+name: Air purifier                              # optional, defaults to its friendly name
+air_quality: sensor.living_room_air_quality     # optional, 1–4 or Good/Fair/Poor/Very poor
+filter: sensor.living_room_purifier_filter_life # optional, percent left
 ```
 
 ## Development
