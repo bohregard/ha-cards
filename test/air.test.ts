@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { airSummary, pm25Level, vocLevel } from "../src/lib/air";
+import { airSummary, pm25Level, qualityLevel, vocLevel } from "../src/lib/air";
 
 describe("pm25Level (2024 EPA breakpoints, µg/m³)", () => {
   it.each([
@@ -46,5 +46,34 @@ describe("airSummary", () => {
 
   it("works with only one sensor", () => {
     expect(airSummary({ voc: 200 })).toEqual({ tone: "warn", text: "VOC 200 · elevated" });
+  });
+
+  it("words a purifier's air quality level as the air", () => {
+    expect(airSummary({ quality: "1" })).toEqual({ tone: "ok", text: "Air good" });
+    expect(airSummary({ quality: "2" })).toEqual({ tone: "warn", text: "Air fair" });
+    expect(airSummary({ quality: "4" })).toEqual({ tone: "error", text: "Air very poor" });
+  });
+
+  it("puts the worst of a level and a reading first", () => {
+    expect(airSummary({ quality: "3", pm25: 20 })).toEqual({ tone: "error", text: "Air poor" });
+    expect(airSummary({ quality: "1", pm25: 20 })).toEqual({ tone: "warn", text: "PM2.5 20 · moderate" });
+  });
+});
+
+describe("qualityLevel", () => {
+  it.each([
+    ["1", 1, "ok", "Good"],
+    ["2", 2, "warn", "Fair"],
+    ["3", 3, "error", "Poor"],
+    ["4", 4, "error", "Very poor"],
+    ["good", 1, "ok", "Good"],
+    ["very_poor", 4, "error", "Very poor"],
+  ])("%s reads level %s, %s, %s", (state, level, tone, label) => {
+    expect(qualityLevel(state)).toEqual({ level, tone, label });
+  });
+
+  it("is undefined without a reading it knows", () => {
+    expect(qualityLevel(undefined)).toBeUndefined();
+    expect(qualityLevel("7")).toBeUndefined();
   });
 });

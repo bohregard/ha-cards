@@ -5,6 +5,7 @@ import { BrinstarLightsCard } from "./home/lights-card";
 import { BrinstarClimateCard } from "./home/climate-card";
 import { BrinstarCreditCardsCard } from "./home/credit-cards-card";
 import { BrinstarPetsCard } from "./home/pets-card";
+import { BrinstarPurifierCard } from "./home/purifier-card";
 import { BrinstarRoomCard } from "./home/room-card";
 import { BrinstarSecurityCard } from "./home/security-card";
 import { BrinstarWeatherCard } from "./home/weather-card";
@@ -68,6 +69,12 @@ const CARDS: [string, CustomElementConstructor, string, string][] = [
     BrinstarFridgeCard,
     "Brinstar Fridge Card",
     "A fridge at a glance: the door and how long it's been open, no power, filter life, set temperatures, Ice Plus and water used today.",
+  ],
+  [
+    "brinstar-purifier-card",
+    BrinstarPurifierCard,
+    "Brinstar Purifier Card",
+    "An air purifier: power, Auto, Sleep and each speed, PlasmaWave, the air quality while it runs, and filter life.",
   ],
   ["brinstar-energy-card", BrinstarEnergyCard, "Brinstar Energy Card", "Whole-house power, amps, legs, today's energy and the circuits using it, from a CT energy monitor."],
 ];
