@@ -349,6 +349,25 @@ air_quality: sensor.living_room_air_quality     # optional, 1–4 or Good/Fair/P
 filter: sensor.living_room_purifier_filter_life # optional, percent left
 ```
 
+## Kiln card
+
+A Skutt kiln from the [skutt-kiln-mqtt](https://github.com/bohregard/skutt-kiln-mqtt) forwarder (MQTT discovery). Set only the `status` sensor. The card finds the other entities on the same device by their keys (`<slug>_temperature`, `<slug>_step`, `binary_sensor.<slug>_firing` and so on).
+
+- The headline tells the state: firing with the step and the estimated time left (amber), done and cooling (sage), on and idle, off with the last firing (muted), lost contact during a firing (amber, with the last temperature and step from the recorder), the kiln's error, or the forwarder is down (ember).
+- Off is not a fault: the kiln stops its uploads when it is turned off. The card then shows only the headline and the last firing.
+- The temperature, the set point and the target of the current step.
+- A chart of the temperature since the firing started, against the program's target curve (dashed), with a marker at the current time. The chart of the last firing stays for 24 hours after it ended.
+- Firing time, time left (an estimate), estimated end, cost, peak and the circuit's power while it fires; after the firing, when it ended, how long it took, the cost and the peak.
+- The program's steps in a table that opens and closes, with the current step marked.
+- The firing number and the time of the last upload.
+
+```yaml
+type: custom:brinstar-kiln-card
+entity: sensor.calcifer_status   # the forwarder's status sensor
+title: Kiln                      # optional
+power: sensor.shed_kiln_power    # optional, watts
+```
+
 ## Development
 
 ```sh
@@ -357,6 +376,6 @@ npm test         # vitest
 npm run build    # dist/brinstar-cards.js
 ```
 
-`dev/harness.html` renders every card in its main states from a fixture recorded from a real Home Assistant (`dev/fixture.json`, git-ignored). The room, pets, weather and energy suites also need `dev/fixture-home.json` (git-ignored), which carries that house's card configs alongside its states, registry entries and replies. Serve the repo root (`python3 -m http.server`) and open `/dev/harness.html?theme=light&w=358`, or add `&only=rooms` (or `pets`, `weather`, `energy`) for one suite.
+`dev/harness.html` renders every card in its main states from a fixture recorded from a real Home Assistant (`dev/fixture.json`, git-ignored). The room, pets, weather and energy suites also need `dev/fixture-home.json` (git-ignored), which carries that house's card configs alongside its states, registry entries and replies. Serve the repo root (`python3 -m http.server`) and open `/dev/harness.html?theme=light&w=358`, or add `&only=rooms` (or `pets`, `weather`, `energy`, `kiln`) for one suite. The kiln suite uses made-up entities, so it needs only `dev/fixture.json`.
 
 Tagging `vX.Y.Z` builds the bundle and attaches it to a GitHub release, which the Marketplace installs.
