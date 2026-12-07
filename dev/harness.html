@@ -8,7 +8,7 @@
   Visual harness for the pet cards. Serve the repo root over HTTP (python3 -m http.server)
   and open /dev/harness.html. Needs dev/fixture.json (recorded from a real Home Assistant,
   git-ignored) and a built dist/brinstar-cards.js.
-  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|credit-cards|laundry|fridge|purifier
+  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|credit-cards|laundry|fridge|purifier|kiln
   The Home cards (rooms, pets, weather, energy) also need dev/fixture-home.json, written by the
   workspace's recorder with that house's card configs; it is merged over fixture.json.
 -->
@@ -88,13 +88,13 @@
   // Cards navigate with pushState; log it instead of leaving the harness.
   history.pushState = (_s, _t, url) => log(`navigate ${url}`);
 
-  function hassWith(mutate, extraReplies = {}) {
+  function hassWith(mutate, extraReplies = {}, extraEntities = {}) {
     const states = Object.fromEntries(fx.states.map((s) => [s.entity_id, structuredClone(s)]));
     const set = (id, state, attrs) => { if (states[id]) { states[id].state = state; Object.assign(states[id].attributes, attrs ?? {}); states[id].last_changed = new Date().toISOString(); } };
     mutate?.(set, states);
     return {
       states,
-      entities: fx.entities,
+      entities: { ...fx.entities, ...extraEntities },
       locale: { language: "en-US" },
       config: { currency: "USD" },
       formatEntityState: (e) => e.state,
@@ -545,8 +545,122 @@
     };
   }
 
+  // Kiln: a made-up Skutt kiln "Calcifer" from skutt-kiln-mqtt (MQTT discovery: platform mqtt,
+  // no translation keys). Cone 5 Medium, with a kiln that runs about 10% behind the program.
+  {
+    const K = "calcifer";
+    const SENS = ["status", "temperature", "set_point", "peak_temperature", "step", "time_remaining", "firing_time",
+      "hold_time", "estimated_end", "firing_started", "firing_ended", "firing_cost", "program", "firings", "last_upload",
+      "board_temperature", "no_load_voltage", "full_load_voltage", "error_code"];
+    const BIN = ["firing", "problem", "online"];
+    const kilnEntities = Object.fromEntries([...SENS.map((k) => `sensor.${K}_${k}`), ...BIN.map((k) => `binary_sensor.${K}_${k}`)]
+      .map((id) => [id, { entity_id: id, device_id: "kiln-calcifer", platform: "mqtt" }]));
+    const STEPS = [[180, 200, 0], [250, 200, 0], [1000, 400, 0], [1150, 180, 0], [1917, 300, 0], [2147, 120, 7]]
+      .map(([temperature, rate, hold_minutes]) => ({ temperature, rate, hold_minutes }));
+    const START = 72, LAG = 0.882;
+    // The program's target at `min` minutes, and the step it is on (1-based, "Ramp"/"Hold").
+    const program = (min) => {
+      let t = 0, v = START;
+      for (const [i, s] of STEPS.entries()) {
+        const ramp = (Math.abs(s.temperature - v) / s.rate) * 60;
+        if (min <= t + ramp) return { v: v + Math.sign(s.temperature - v) * ((min - t) / 60) * s.rate, n: i + 1, phase: "Ramp" };
+        t += ramp; v = s.temperature;
+        if (min <= t + s.hold_minutes) return { v, n: i + 1, phase: "Hold" };
+        t += s.hold_minutes;
+      }
+      return { v, n: STEPS.length, phase: "Hold", done: true };
+    };
+    // The forwarder's estimate: what is left of this step at its rate, plus the steps after it.
+    const remaining = (temp, n) => {
+      let m = 0, v = temp;
+      for (const s of STEPS.slice(n - 1)) { m += (Math.abs(s.temperature - v) / s.rate) * 60 + s.hold_minutes; v = s.temperature; }
+      return Math.round(m);
+    };
+    const kilnAt = (elapsed) => program(elapsed * LAG);
+    const isoAgo = (min) => new Date(Date.now() - min * 60000).toISOString();
+    const put = (states, id, state, attrs = {}, changedMin = 1) => {
+      states[id] = { entity_id: id, state: String(state), attributes: attrs, last_changed: isoAgo(changedMin), last_updated: isoAgo(changedMin) };
+    };
+    // History: a reading every 5 min from `started` (min ago) to `until` (min ago), then cooling to `cooledTo`.
+    const hist = ({ started, until, firedMin, cooledTo, last }) => {
+      const T = [], S = [];
+      for (let m = started; m >= until; m -= 5) {
+        const e = started - m;
+        let v, step;
+        if (firedMin === undefined || e <= firedMin) { const p = kilnAt(e); v = p.v; step = `${p.phase} ${p.n} of 6`; }
+        else { const k = Math.log((2148 - 70) / (cooledTo - 70)) / (started - until - firedMin); v = 70 + (2148 - 70) * Math.exp(-k * (e - firedMin)); step = "unknown"; }
+        T.push({ s: String(Math.round(v)), lu: (Date.now() - m * 60000) / 1000 });
+        S.push({ s: step, lu: (Date.now() - m * 60000) / 1000 });
+      }
+      if (last !== undefined) T[T.length - 1].s = String(last);
+      return { [`history|sensor.${K}_step,sensor.${K}_temperature`]: { [`sensor.${K}_temperature`]: T, [`sensor.${K}_step`]: S } };
+    };
+    const kiln = (st, o) => {
+      const s = (k, v, a, ch) => put(st, `sensor.${K}_${k}`, v ?? "unknown", a, ch);
+      const b = (k, v) => put(st, `binary_sensor.${K}_${k}`, v);
+      s("status", o.status, { friendly_name: "Calcifer Status", interrupted: !!o.interrupted, last_upload: isoAgo(o.uploadMin ?? 0.5),
+        error: o.error ?? "No Errors" });
+      s("temperature", o.temp, { unit_of_measurement: "°F", device_class: "temperature" });
+      s("set_point", o.setPoint, { unit_of_measurement: "°F", device_class: "temperature" });
+      s("peak_temperature", o.peak ?? 2148, { unit_of_measurement: "°F", device_class: "temperature" });
+      s("step", o.step);
+      s("time_remaining", o.left, { unit_of_measurement: "min", device_class: "duration" });
+      s("firing_time", o.firingMin ?? 557, { unit_of_measurement: "min", device_class: "duration" });
+      s("hold_time", o.hold ?? 7, { unit_of_measurement: "min", device_class: "duration" });
+      s("estimated_end", o.left !== undefined ? isoAgo(-o.left) : undefined, { device_class: "timestamp" });
+      s("firing_started", o.startedMin !== undefined ? isoAgo(o.startedMin) : undefined, { device_class: "timestamp" });
+      s("firing_ended", o.endedMin !== undefined ? isoAgo(o.endedMin) : undefined, { device_class: "timestamp" });
+      s("firing_cost", o.cost ?? 11.33, { unit_of_measurement: "USD", device_class: "monetary" });
+      s("program", "Cone 5 Medium", { type: "Custom", cone: "5", speed: "Medium", cone_step: 6, alarm_temperature: 2200, steps: STEPS });
+      s("firings", o.firings ?? 178, { state_class: "total_increasing" });
+      s("last_upload", isoAgo(o.uploadMin ?? 0.5), { device_class: "timestamp" });
+      b("firing", o.firing ? "on" : "off");
+      b("problem", o.problem ? "on" : "off");
+      b("online", o.online === false ? "off" : "on");
+    };
+    const firing = (elapsed) => {
+      const p = kilnAt(elapsed), temp = Math.round(p.v), set = Math.round(program(elapsed).v);
+      return {
+        replies: hist({ started: elapsed, until: 0 }),
+        mutate: (_s, st) => kiln(st, { status: "Firing", firing: true, temp, setPoint: set, step: `${p.phase} ${p.n} of 6`,
+          left: remaining(temp, p.n), firingMin: elapsed, startedMin: elapsed, endedMin: 3 * 1440, cost: +(elapsed / 557 * 11.33).toFixed(2),
+          peak: temp, firings: 179 }),
+      };
+    };
+    const lostAt = 395; // minutes into the firing, at 1,850°F on Ramp 5
+    SUITES.kiln = {
+      config: { type: "custom:brinstar-kiln-card", entity: `sensor.${K}_status`, title: "Calcifer", power: "sensor.shed_kiln_power" },
+      entities: kilnEntities,
+      cases: {
+        "firing, ramp 2": firing(40),
+        "firing, ramp 4, with power": { ...firing(200), mutate: (s, st) => { firing(200).mutate(s, st); put(st, "sensor.shed_kiln_power", "9640", { unit_of_measurement: "W" }); } },
+        "cooling, done 2 h ago": {
+          replies: hist({ started: 557 + 125, until: 0, firedMin: 557, cooledTo: 450 }),
+          mutate: (_s, st) => kiln(st, { status: "Complete", temp: 450, startedMin: 557 + 125, endedMin: 125 }),
+        },
+        "idle, fired 3 days ago": { mutate: (_s, st) => kiln(st, { status: "Idle", temp: 72, startedMin: 3 * 1440 + 557, endedMin: 3 * 1440 }) },
+        "off, fired 5 days ago": { mutate: (_s, st) => kiln(st, { status: "Off", online: false, uploadMin: 5 * 1440, startedMin: 5 * 1440 + 557, endedMin: 5 * 1440 + 30 }) },
+        "off, fired today (chart)": {
+          replies: hist({ started: 557 + 300, until: 30, firedMin: 557, cooledTo: 95 }),
+          mutate: (_s, st) => kiln(st, { status: "Off", online: false, uploadMin: 30, startedMin: 557 + 300, endedMin: 300 }),
+        },
+        "lost contact during firing": {
+          replies: hist({ started: lostAt + 6, until: 6, last: 1850 }),
+          mutate: (_s, st) => kiln(st, { status: "Off", interrupted: true, firing: true, online: false, uploadMin: 6, firingMin: lostAt,
+            startedMin: lostAt + 6, endedMin: 3 * 1440, peak: 1850, cost: 8.06 }),
+        },
+        "error": {
+          replies: hist({ started: 95, until: 0 }),
+          mutate: (_s, st) => kiln(st, { status: "Error", problem: true, error: "E-1: Temperature rising less than 12°F/h", temp: 742,
+            startedMin: 95, endedMin: 3 * 1440 }),
+        },
+        "forwarder down": { mutate: (_s, st) => { kiln(st, { status: "Off" }); for (const id of Object.keys(kilnEntities)) if (st[id]) { st[id].state = "unavailable"; st[id].attributes = {}; } } },
+      },
+    };
+  }
+
   const app = document.getElementById("app");
-  for (const [suite, { config, cases, w }] of Object.entries(SUITES)) {
+  for (const [suite, { config, cases, w, entities }] of Object.entries(SUITES)) {
     if (q.get("only") && q.get("only") !== suite) continue;
     app.insertAdjacentHTML("beforeend", `<h2>${suite}</h2><div class="grid" id="g-${suite}"></div>`);
     for (const [label, spec] of Object.entries(cases)) {
@@ -557,7 +671,7 @@
       cell.innerHTML = `<small>${label}</small>`;
       const card = document.createElement(cfg.type.replace("custom:", ""));
       card.setConfig(cfg);
-      card.hass = hassWith(mutate, replies);
+      card.hass = hassWith(mutate, replies, entities);
       cell.append(card);
       document.getElementById(`g-${suite}`).append(cell);
       if (label === "settings") card.updateComplete.then(() => { card.settings = true; });

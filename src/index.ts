@@ -1,5 +1,6 @@
 import { BrinstarEnergyCard } from "./home/energy-card";
 import { BrinstarFridgeCard } from "./home/fridge-card";
+import { BrinstarKilnCard } from "./home/kiln-card";
 import { BrinstarLaundryCard } from "./home/laundry-card";
 import { BrinstarLightsCard } from "./home/lights-card";
 import { BrinstarClimateCard } from "./home/climate-card";
@@ -75,6 +76,12 @@ const CARDS: [string, CustomElementConstructor, string, string][] = [
     BrinstarPurifierCard,
     "Brinstar Purifier Card",
     "An air purifier: power, Auto, Sleep and each speed, PlasmaWave, the air quality while it runs, and filter life.",
+  ],
+  [
+    "brinstar-kiln-card",
+    BrinstarKilnCard,
+    "Brinstar Kiln Card",
+    "A Skutt kiln from skutt-kiln-mqtt: firing, cooling, off or lost contact, the temperature against the program, time left, cost and the program steps.",
   ],
   ["brinstar-energy-card", BrinstarEnergyCard, "Brinstar Energy Card", "Whole-house power, amps, legs, today's energy and the circuits using it, from a CT energy monitor."],
 ];
