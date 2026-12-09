@@ -333,7 +333,7 @@ problem: binary_sensor.fridge_problem      # optional, on when it has no power
 
 ## Purifier card
 
-One air purifier, built for Winix (its integration folds PlasmaWave into the presets: "Auto", "Auto (PlasmaWave off)", "Manual", "Manual (PlasmaWave off)", "Sleep"). Other purifier fans with Auto or Sleep presets and speeds work too, without the PlasmaWave switch.
+One air purifier, built for Winix (its integration folds PlasmaWave into the presets: "Auto", "Auto (PlasmaWave off)", "Manual", "Manual (PlasmaWave off)", "Sleep"). Other purifier fans with Auto or Sleep presets and speeds work too, without the PlasmaWave switch. A fan with speeds only and no presets shows only the speeds, and the line under its name gives its speed.
 
 - The icon is the power switch. Turning on goes back to the mode it was in, since Winix's own turn-on always picks Auto.
 - One row of Auto, Sleep and each speed (Low, Med, High, Turbo on a four-speed purifier); a speed puts it in manual. In Auto and Sleep the purifier picks its own speed, which it doesn't report.
@@ -348,6 +348,7 @@ entity: fan.living_room_purifier
 name: Air purifier                              # optional, defaults to its friendly name
 air_quality: sensor.living_room_air_quality     # optional, 1–4 or Good/Fair/Poor/Very poor
 filter: sensor.living_room_purifier_filter_life # optional, percent left
+speed_names: [Sleep, Low, High]                 # optional, names for the speeds, slowest first
 ```
 
 ## Kiln card

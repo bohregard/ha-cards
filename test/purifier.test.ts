@@ -148,3 +148,45 @@ describe("purifierHeadline", () => {
     expect(purifierHeadline(purifierView("unavailable", attrs()), speeds)).toEqual({ tone: "error", text: "Offline" });
   });
 });
+
+// A purifier fan with speeds only and no presets, as an ESPHome template fan reports it
+// (the Levoit LV-H128 retrofit: speed 1 is its Sleep, 2 Low, 3 High).
+describe("a fan with speeds only", () => {
+  const NAMES = ["Sleep", "Low", "High"];
+  const plain = (o: Record<string, unknown> = {}) => ({ percentage_step: 100 / 3, percentage: 0, ...o });
+
+  it("labels the speeds with speed_names, and keeps HA's percentages", () => {
+    expect(purifierSpeeds(100 / 3, NAMES)).toEqual([
+      { label: "Sleep", pct: 33 },
+      { label: "Low", pct: 66 },
+      { label: "High", pct: 100 },
+    ]);
+  });
+
+  it("falls back to the usual names for speeds that speed_names leaves out", () => {
+    expect(purifierSpeeds(25, ["Quiet"]).map((s) => s.label)).toEqual(["Quiet", "Med", "High", "Turbo"]);
+  });
+
+  it("offers only the speeds, and lights the one it runs at", () => {
+    const a = plain({ percentage: 66 });
+    expect(purifierChoices(purifierView("on", a), a, NAMES)).toEqual([
+      { key: "speed-0", label: "Sleep", on: false },
+      { key: "speed-1", label: "Low", on: true },
+      { key: "speed-2", label: "High", on: false },
+    ]);
+  });
+
+  it("says its speed, not Auto, while it runs", () => {
+    const a = plain({ percentage: 33 });
+    expect(purifierHeadline(purifierView("on", a), purifierSpeeds(a.percentage_step, NAMES))).toEqual({ tone: "air", text: "Sleep" });
+    expect(purifierHeadline(purifierView("on", a), purifierSpeeds(a.percentage_step))).toEqual({ tone: "air", text: "Low" });
+  });
+
+  it("says On when it runs without a speed it reports", () => {
+    expect(purifierHeadline(purifierView("on", { percentage: null }), [])).toEqual({ tone: "air", text: "On" });
+  });
+
+  it("is Off while off", () => {
+    expect(purifierHeadline(purifierView("off", plain()), purifierSpeeds(100 / 3, NAMES))).toEqual({ tone: "idle", text: "Off" });
+  });
+});

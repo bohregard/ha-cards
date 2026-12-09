@@ -23,6 +23,8 @@ export interface PurifierCardConfig {
   air_quality?: string;
   /** Filter life left, in percent. */
   filter?: string;
+  /** Names for the speeds, slowest first, for example ["Sleep", "Low", "High"]. */
+  speed_names?: string[];
 }
 
 const ICON_CLASS: Record<PurifierTone, string> = { air: "air", idle: "", error: "bad" };
@@ -99,6 +101,8 @@ export class BrinstarPurifierCard extends BaseCard<PurifierCardConfig> {
 
   setConfig(config: PurifierCardConfig) {
     if (!config?.entity) throw new Error("Set `entity`: the purifier's fan entity");
+    if (config.speed_names !== undefined && (!Array.isArray(config.speed_names) || config.speed_names.some((n) => typeof n !== "string")))
+      throw new Error("`speed_names` must be a list of names, slowest speed first");
     this.config = config;
   }
 
@@ -139,12 +143,12 @@ export class BrinstarPurifierCard extends BaseCard<PurifierCardConfig> {
     const a = e?.attributes ?? {};
     const v = purifierView(e?.state, a);
     const name = c.name ?? (a.friendly_name as string | undefined) ?? "Air purifier";
-    const head = purifierHeadline(v, purifierSpeeds(a.percentage_step));
+    const head = purifierHeadline(v, purifierSpeeds(a.percentage_step, c.speed_names));
     const on = v.status === "on";
     const offline = v.status === "offline";
     // The level only means something while the purifier runs; off, it holds a stale "Good".
     const air = on ? qualityLevel(this.val(c.air_quality)) : undefined;
-    const choices = purifierChoices(v, a);
+    const choices = purifierChoices(v, a, c.speed_names);
     const modes = choices.filter((ch) => !ch.key.startsWith("speed-"));
     const speeds = choices.filter((ch) => ch.key.startsWith("speed-"));
     const plasma = plasmaCall(v, a);
