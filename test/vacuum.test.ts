@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanCall, findSibling, stateTone } from "../src/lib/vacuum";
+import { activityText, cleanCall, findSibling, stateTone } from "../src/lib/vacuum";
 
 const entities = {
   "vacuum.robot": { entity_id: "vacuum.robot", device_id: "dev1" },
@@ -53,4 +53,29 @@ describe("stateTone", () => {
   ])("%s %o is %s", (state, attrs, tone) => {
     expect(stateTone(state, attrs)).toBe(tone);
   });
+});
+
+describe("activityText", () => {
+  it("says what the robot is doing, from the state sensor, not where it is", () => {
+    expect(activityText({ state: "sweeping_and_mopping", text: "Sweeping and mopping" }, "Room cleaning")).toBe("Sweeping and mopping");
+  });
+
+  it.each([
+    ["washing", "Washing", "Washing the mop"],
+    ["clean_add_water", "Cleaning and adding water", "Adding water"],
+    ["drying", "Drying", "Drying the mop"],
+  ])("rewords the dock step %s instead of saying Charging", (state, text, want) => {
+    expect(activityText({ state, text }, "Charging")).toBe(want);
+  });
+
+  it("keeps Dreame's name for other steps", () => {
+    expect(activityText({ state: "returning_to_wash", text: "Returning to wash" }, "Returning to dock")).toBe("Returning to wash");
+  });
+
+  it.each([undefined, { state: "unavailable", text: "Unavailable" }, { state: "unknown", text: "Unknown" }])(
+    "falls back to the status when the state sensor is %o",
+    (activity) => {
+      expect(activityText(activity, "Charging")).toBe("Charging");
+    },
+  );
 });

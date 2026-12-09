@@ -2,7 +2,7 @@ import { LitElement, html, nothing, svg, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { roomAt, vacuumToMap, type CalibrationPoint, type RoomBox } from "../lib/map";
 import type { Hass, HassEntity } from "../lib/hass";
-import { batteryIcon, cleanCall, findSibling, stateTone, type ServiceCall } from "../lib/vacuum";
+import { activityText, batteryIcon, cleanCall, findSibling, stateTone, type ServiceCall } from "../lib/vacuum";
 import { styles } from "./styles";
 
 export interface VacuumCardConfig {
@@ -76,7 +76,7 @@ export class BrinstarVacuumCard extends LitElement {
 
   private watched(): string[] {
     const ids = [this.config!.entity, this.mapId()];
-    for (const key of ["current_room", "cleaning_progress"]) {
+    for (const key of ["current_room", "cleaning_progress", "state"]) {
       ids.push(this.sibling("sensor", key));
     }
     for (const key of ["cleangenius", "cleangenius_mode", "suction_level", "cleaning_mode"]) {
@@ -173,8 +173,14 @@ export class BrinstarVacuumCard extends LitElement {
     const running = vac.state === "cleaning";
     const progress = Number(this.stateOf(this.sibling("sensor", "cleaning_progress"))?.state ?? a.cleaning_progress);
     const battery = Number(a.battery ?? a.battery_level);
+    const activity = this.stateOf(this.sibling("sensor", "state"));
     const status = [
-      capitalize(String(a.status ?? this.fmt(vac))),
+      capitalize(
+        activityText(
+          activity && { state: activity.state, text: this.fmt(activity) },
+          String(a.status ?? this.fmt(vac)),
+        ),
+      ),
       running && room && !["unknown", "unavailable", ""].includes(room.state) ? room.state : null,
     ]
       .filter(Boolean)
