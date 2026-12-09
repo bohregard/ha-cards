@@ -8,6 +8,7 @@ Each card takes one `entity` and finds the rest from that entity's device (by tr
 
 A control card for vacuums from the [Dreame Vacuum](https://github.com/Tasshack/dreame-vacuum) integration.
 
+- What the robot is doing now, from the device's state sensor: "Sweeping and mopping", or at the dock in the middle of a clean "Washing the mop" or "Adding water".
 - Live map. Tap a room on the map, or its chip, to select it.
 - **Clean N rooms** cleans the selected rooms; with none selected, **Clean all**.
 - Pause and resume, dock (asks for a second tap while a clean is running), locate.

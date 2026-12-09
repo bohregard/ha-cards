@@ -37,9 +37,8 @@ export const styles = css`
     color: var(--bv-muted);
     font-size: 0.95rem;
     font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.3;
+    text-wrap: pretty;
   }
   .battery {
     display: flex;

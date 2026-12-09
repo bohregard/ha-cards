@@ -66,3 +66,22 @@ export function batteryIcon(pct: number, charging: boolean): string {
   if (step <= 0) return charging ? "mdi:battery-charging-outline" : "mdi:battery-outline";
   return `${base}-${step}`;
 }
+
+const OFFLINE = ["unavailable", "unknown", ""];
+
+/** Dreame's names that don't say plainly what happens at the dock. */
+const DOCK_STEPS: Record<string, string> = {
+  washing: "Washing the mop",
+  clean_add_water: "Adding water",
+  drying: "Drying the mop",
+};
+
+/**
+ * What the robot is doing now, for the status line. Dreame's `state` sensor says what it's
+ * doing; the vacuum's `status` attribute says only where it is, so it reads "Charging" while
+ * the robot washes its mop at the dock in the middle of a clean.
+ */
+export function activityText(activity: { state: string; text: string } | undefined, status: string): string {
+  if (!activity || OFFLINE.includes(activity.state)) return status;
+  return DOCK_STEPS[activity.state] ?? activity.text;
+}

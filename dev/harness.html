@@ -8,7 +8,7 @@
   Visual harness for the pet cards. Serve the repo root over HTTP (python3 -m http.server)
   and open /dev/harness.html. Needs dev/fixture.json (recorded from a real Home Assistant,
   git-ignored) and a built dist/brinstar-cards.js.
-  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|credit-cards|laundry|fridge|purifier|kiln
+  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|vacuum-page|credit-cards|laundry|fridge|purifier|kiln
   The Home cards (rooms, pets, weather, energy) also need dev/fixture-home.json, written by the
   workspace's recorder with that house's card configs; it is merged over fixture.json.
 -->
@@ -313,6 +313,19 @@
           "parts low": (set) => { set(sib("sensor_dirty_left"), "15"); set(sib("wheel_dirty_left"), "12"); },
           "part due, battery low": (set) => { set(sib("sensor_dirty_left"), "6"); set(sib("wheel_dirty_left"), "12"); set(V, "docked", { battery: 14, charging: true }); },
           "weekdays-only schedule": (set, states) => set(V, "docked", { schedule: states[V].attributes.schedule.map((t) => ({ ...t, repeats: "0111110" })) }),
+        },
+      };
+      // The Vacuum page card. Mid-clean the robot goes back to the dock to wash its mop; then
+      // Dreame's status says "charging" and the state sensor says what it's really doing.
+      const dock = (step) => (set) => { run("cleaning", "Living Room", 50, { status: "charging", charging: true })(set); set(sib("state"), step); };
+      SUITES["vacuum-page"] = {
+        config: { type: "custom:brinstar-vacuum-card", entity: V },
+        cases: {
+          live: null,
+          "washing the mop mid-clean": dock("washing"),
+          "adding water mid-clean": dock("clean_add_water"),
+          "drying the mop after a clean": (set) => { set(V, "docked", { status: "charging", charging: true, battery: 92 }); set(sib("state"), "drying"); },
+          "no state sensor (status only)": (set) => { run("cleaning", "Kitchen", 30, { status: "room_cleaning" })(set); set(sib("state"), "unavailable"); },
         },
       };
     }
