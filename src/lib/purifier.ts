@@ -46,13 +46,17 @@ const NAMES: Record<number, string[]> = {
 const PLASMA_OFF = / \(plasmawave off\)$/i;
 const MODE_LABEL: Record<PurifierMode, string> = { auto: "Auto", sleep: "Sleep", manual: "Manual" };
 
-/** The speed buttons from `percentage_step`, at the percentages HA maps back to each speed. */
-export function purifierSpeeds(step: number | undefined): PurifierSpeed[] {
+/**
+ * The speed buttons from `percentage_step`, at the percentages HA maps back to each speed.
+ * `names` labels them in order (for example a purifier whose slowest speed is its Sleep);
+ * speeds it leaves out keep the usual names.
+ */
+export function purifierSpeeds(step: number | undefined, names?: string[]): PurifierSpeed[] {
   if (!step || step <= 0) return [];
   const n = Math.round(100 / step);
   return Array.from({ length: n }, (_, i) => {
     const pct = Math.floor(((i + 1) * 100) / n);
-    return { label: NAMES[n]?.[i] ?? `${pct}%`, pct };
+    return { label: names?.[i] ?? NAMES[n]?.[i] ?? `${pct}%`, pct };
   });
 }
 
@@ -87,12 +91,12 @@ export function purifierView(state: string | undefined, a: Attrs): PurifierView 
 }
 
 /** Auto, Sleep and each speed, as one row of buttons; the one it's in is lit. */
-export function purifierChoices(v: PurifierView, a: Attrs): PurifierChoice[] {
+export function purifierChoices(v: PurifierView, a: Attrs, names?: string[]): PurifierChoice[] {
   const on = v.status === "on";
   const modes = (["auto", "sleep"] as const)
     .filter((m) => presetFor(a, m, undefined))
     .map((m) => ({ key: m, label: MODE_LABEL[m], on: on && v.mode === m }));
-  const speeds = purifierSpeeds(a.percentage_step).map((s, i) => ({ key: `speed-${i}`, label: s.label, on: on && v.speed === i }));
+  const speeds = purifierSpeeds(a.percentage_step, names).map((s, i) => ({ key: `speed-${i}`, label: s.label, on: on && v.speed === i }));
   return [...modes, ...speeds];
 }
 
@@ -113,10 +117,15 @@ export function plasmaCall(v: PurifierView, a: Attrs): FanCall | undefined {
   return preset ? { service: "set_preset_mode", data: { preset_mode: preset } } : undefined;
 }
 
-/** The line under the name: what it's doing, and PlasmaWave when it's on. */
+/**
+ * The line under the name: what it's doing, and PlasmaWave when it's on. A fan with no presets
+ * (no mode) says its speed, or On when it reports none.
+ */
 export function purifierHeadline(v: PurifierView, speeds: PurifierSpeed[]): { tone: PurifierTone; text: string } {
   if (v.status === "offline") return { tone: "error", text: "Offline" };
   if (v.status === "off") return { tone: "idle", text: "Off" };
-  const what = v.mode === "manual" ? (v.speed !== undefined ? speeds[v.speed]?.label : undefined) ?? "Manual" : MODE_LABEL[v.mode ?? "auto"];
+  const speed = v.speed !== undefined ? speeds[v.speed]?.label : undefined;
+  const what =
+    v.mode === "auto" || v.mode === "sleep" ? MODE_LABEL[v.mode] : speed ?? (v.mode === "manual" ? "Manual" : "On");
   return { tone: "air", text: v.plasma ? `${what} · PlasmaWave` : what };
 }
