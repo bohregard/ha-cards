@@ -1,7 +1,8 @@
 /**
  * An air purifier from its fan entity: on, off or offline, its mode (Auto, Sleep or a manual
- * speed) and PlasmaWave. Built for Winix, whose integration folds PlasmaWave into the presets
- * ("Auto" and "Auto (PlasmaWave off)", "Manual" and "Manual (PlasmaWave off)", "Sleep").
+ * speed) and PlasmaWave. Built for Winix, whose cloud integration folds PlasmaWave into the presets
+ * ("Auto" and "Auto (PlasmaWave off)", "Manual" and "Manual (PlasmaWave off)", "Sleep"). A Winix on
+ * ESPHome (mill1000's C545 firmware) has only Auto and Sleep, and PlasmaWave as its own switch.
  */
 
 export type PurifierMode = "auto" | "sleep" | "manual";
@@ -10,7 +11,10 @@ export interface PurifierView {
   status: "on" | "off" | "offline";
   /** The mode it's in, or was in before it was turned off. */
   mode?: PurifierMode;
-  /** Undefined when the purifier has no PlasmaWave, or in Sleep, which doesn't say. */
+  /**
+   * From the PlasmaWave switch when there is one. Otherwise from the preset: undefined when the
+   * purifier has no PlasmaWave presets, or in Sleep, which doesn't say.
+   */
   plasma?: boolean;
   /** Index into the speeds, in manual only. */
   speed?: number;
@@ -77,10 +81,21 @@ function presetFor(a: Attrs, mode: PurifierMode, plasma: boolean | undefined): s
   return (plasma === false ? base.find((p) => PLASMA_OFF.test(p)) : base.find((p) => !PLASMA_OFF.test(p))) ?? base[0];
 }
 
-export function purifierView(state: string | undefined, a: Attrs): PurifierView {
+/**
+ * `plasmaSwitch` is the state of the purifier's PlasmaWave switch, when it has one: then PlasmaWave
+ * comes from the switch in every mode, and is unknown while the switch is offline.
+ */
+export function purifierView(state: string | undefined, a: Attrs, plasmaSwitch?: string): PurifierView {
   if (state !== "on" && state !== "off") return { status: "offline" };
   const mode = modeOf(a.preset_mode);
-  const plasma = hasPlasma(a) && (mode === "auto" || mode === "manual") ? !PLASMA_OFF.test(String(a.preset_mode)) : undefined;
+  const plasma =
+    plasmaSwitch !== undefined
+      ? plasmaSwitch === "on" || plasmaSwitch === "off"
+        ? plasmaSwitch === "on"
+        : undefined
+      : hasPlasma(a) && (mode === "auto" || mode === "manual")
+        ? !PLASMA_OFF.test(String(a.preset_mode))
+        : undefined;
   const speeds = purifierSpeeds(a.percentage_step);
   const pct = typeof a.percentage === "number" ? a.percentage : undefined;
   const speed =
@@ -100,14 +115,35 @@ export function purifierChoices(v: PurifierView, a: Attrs, names?: string[]): Pu
   return [...modes, ...speeds];
 }
 
-/** The fan service for a choice. A speed also turns the purifier on and puts it in manual. */
+/**
+ * The fan service for a choice. A speed also turns the purifier on and puts it in manual. While
+ * off, Auto and Sleep go through turn_on: a preset call alone leaves an ESPHome Winix off.
+ */
 export function choiceCall(key: string, v: PurifierView, a: Attrs): FanCall | undefined {
   if (key === "auto" || key === "sleep") {
     const preset = presetFor(a, key, v.plasma);
-    return preset ? { service: "set_preset_mode", data: { preset_mode: preset } } : undefined;
+    if (!preset) return undefined;
+    return { service: v.status === "on" ? "set_preset_mode" : "turn_on", data: { preset_mode: preset } };
   }
   const speed = purifierSpeeds(a.percentage_step)[Number(key.replace("speed-", ""))];
   return key.startsWith("speed-") && speed ? { service: "set_percentage", data: { percentage: speed.pct } } : undefined;
+}
+
+/**
+ * The power switch: off while it runs; on into the preset it was in (a plain turn_on on the Winix
+ * cloud integration always picks Auto), or a plain turn_on when it reports no preset.
+ */
+export function powerCall(v: PurifierView, a: Attrs): FanCall | undefined {
+  if (v.status === "offline") return undefined;
+  if (v.status === "on") return { service: "turn_off", data: {} };
+  const preset = typeof a.preset_mode === "string" && a.preset_mode ? a.preset_mode : undefined;
+  return { service: "turn_on", data: preset ? { preset_mode: preset } : {} };
+}
+
+/** With a PlasmaWave switch: the switch service that flips it, while the purifier runs, in any mode. */
+export function plasmaSwitchService(v: PurifierView): "turn_on" | "turn_off" | undefined {
+  if (v.status !== "on" || v.plasma === undefined) return undefined;
+  return v.plasma ? "turn_off" : "turn_on";
 }
 
 /** Flip PlasmaWave by moving to the same mode's other preset; only while running in Auto or manual. */

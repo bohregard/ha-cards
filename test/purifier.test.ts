@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { choiceCall, plasmaCall, purifierChoices, purifierHeadline, purifierSpeeds, purifierView } from "../src/lib/purifier";
+import {
+  choiceCall,
+  plasmaCall,
+  plasmaSwitchService,
+  powerCall,
+  purifierChoices,
+  purifierHeadline,
+  purifierSpeeds,
+  purifierView,
+} from "../src/lib/purifier";
 
 // A Winix C545 as its integration reports it.
 const WINIX = ["Auto", "Auto (PlasmaWave off)", "Manual", "Manual (PlasmaWave off)", "Sleep"];
@@ -106,6 +115,12 @@ describe("choiceCall", () => {
     expect(choiceCall("sleep", purifierView("on", attrs()), attrs())).toEqual({ service: "set_preset_mode", data: { preset_mode: "Sleep" } });
   });
 
+  it("turns the purifier on into Auto or Sleep while it's off, since a preset alone can leave it off", () => {
+    expect(choiceCall("sleep", purifierView("off", attrs()), attrs())).toEqual({ service: "turn_on", data: { preset_mode: "Sleep" } });
+    const off = attrs({ preset_mode: "Manual (PlasmaWave off)" });
+    expect(choiceCall("auto", purifierView("off", off), off)).toEqual({ service: "turn_on", data: { preset_mode: "Auto (PlasmaWave off)" } });
+  });
+
   it("sets a speed by its percentage, which also turns the purifier on in manual", () => {
     expect(choiceCall("speed-3", purifierView("off", attrs()), attrs())).toEqual({ service: "set_percentage", data: { percentage: 100 } });
   });
@@ -128,6 +143,27 @@ describe("plasmaCall", () => {
     expect(plasmaCall(purifierView("off", attrs()), attrs())).toBeUndefined();
     expect(plasmaCall(purifierView("on", attrs({ preset_mode: "Sleep" })), attrs())).toBeUndefined();
     expect(plasmaCall(purifierView("unavailable", attrs()), attrs())).toBeUndefined();
+  });
+});
+
+describe("powerCall", () => {
+  it("turns it off while it runs", () => {
+    expect(powerCall(purifierView("on", attrs()), attrs())).toEqual({ service: "turn_off", data: {} });
+  });
+
+  it("turns it on into the preset it was in", () => {
+    const a = attrs({ preset_mode: "Auto (PlasmaWave off)" });
+    expect(powerCall(purifierView("off", a), a)).toEqual({ service: "turn_on", data: { preset_mode: "Auto (PlasmaWave off)" } });
+  });
+
+  it("turns it on plainly when it reports no preset", () => {
+    const a = attrs({ preset_mode: "" });
+    expect(powerCall(purifierView("off", a), a)).toEqual({ service: "turn_on", data: {} });
+    expect(powerCall(purifierView("off", { percentage: 0 }), { percentage: 0 })).toEqual({ service: "turn_on", data: {} });
+  });
+
+  it("does nothing while offline", () => {
+    expect(powerCall(purifierView("unavailable", attrs()), attrs())).toBeUndefined();
   });
 });
 
@@ -188,5 +224,48 @@ describe("a fan with speeds only", () => {
 
   it("is Off while off", () => {
     expect(purifierHeadline(purifierView("off", plain()), purifierSpeeds(100 / 3, NAMES))).toEqual({ tone: "idle", text: "Off" });
+  });
+});
+
+// A Winix C545 on mill1000's ESPHome firmware: presets Auto and Sleep only (no preset at a set
+// speed), four speeds, and PlasmaWave as its own switch. Off, it reports Auto.
+describe("a purifier with a PlasmaWave switch", () => {
+  const esp = (o: Record<string, unknown> = {}) => ({ preset_modes: ["Auto", "Sleep"], percentage_step: 25, percentage: 25, preset_mode: "Auto", ...o });
+
+  it("reads PlasmaWave from the switch, in any mode", () => {
+    expect(purifierView("on", esp(), "on").plasma).toBe(true);
+    expect(purifierView("on", esp({ preset_mode: "Sleep", percentage: 0 }), "on").plasma).toBe(true);
+    expect(purifierView("on", esp({ preset_mode: "", percentage: 50 }), "off")).toEqual({ status: "on", mode: undefined, plasma: false, speed: 1 });
+  });
+
+  it("doesn't know PlasmaWave while the switch is offline", () => {
+    expect(purifierView("on", esp(), "unavailable").plasma).toBeUndefined();
+  });
+
+  it("flips the switch while it runs, in any mode", () => {
+    expect(plasmaSwitchService(purifierView("on", esp(), "on"))).toBe("turn_off");
+    expect(plasmaSwitchService(purifierView("on", esp({ preset_mode: "Sleep", percentage: 0 }), "off"))).toBe("turn_on");
+  });
+
+  it("can't flip the switch while off, offline, or with the switch offline", () => {
+    expect(plasmaSwitchService(purifierView("off", esp(), "off"))).toBeUndefined();
+    expect(plasmaSwitchService(purifierView("unavailable", esp(), "off"))).toBeUndefined();
+    expect(plasmaSwitchService(purifierView("on", esp(), "unavailable"))).toBeUndefined();
+  });
+
+  it("offers Auto, Sleep and four speeds, and lights the speed it runs at", () => {
+    const a = esp({ preset_mode: "", percentage: 75 });
+    expect(purifierChoices(purifierView("on", a, "on"), a).filter((c) => c.on).map((c) => c.label)).toEqual(["High"]);
+    expect(purifierChoices(purifierView("on", a, "on"), a).map((c) => c.label)).toEqual(["Auto", "Sleep", "Low", "Med", "High", "Turbo"]);
+  });
+
+  it("says its speed or mode, and PlasmaWave when the switch is on", () => {
+    const speeds = purifierSpeeds(25);
+    expect(purifierHeadline(purifierView("on", esp({ preset_mode: "", percentage: 75 }), "on"), speeds)).toEqual({ tone: "air", text: "High · PlasmaWave" });
+    expect(purifierHeadline(purifierView("on", esp({ preset_mode: "Sleep", percentage: 0 }), "off"), speeds)).toEqual({ tone: "air", text: "Sleep" });
+  });
+
+  it("still turns on from off with the turn_on preset", () => {
+    expect(choiceCall("auto", purifierView("off", esp(), "off"), esp())).toEqual({ service: "turn_on", data: { preset_mode: "Auto" } });
   });
 });

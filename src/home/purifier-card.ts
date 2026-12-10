@@ -5,6 +5,8 @@ import { filterStatus } from "../lib/fridge";
 import {
   choiceCall,
   plasmaCall,
+  plasmaSwitchService,
+  powerCall,
   purifierChoices,
   purifierHeadline,
   purifierSpeeds,
@@ -25,6 +27,8 @@ export interface PurifierCardConfig {
   filter?: string;
   /** Names for the speeds, slowest first, for example ["Sleep", "Low", "High"]. */
   speed_names?: string[];
+  /** PlasmaWave's own switch (a Winix on ESPHome). Without it, PlasmaWave comes from the presets. */
+  plasmawave?: string;
 }
 
 const ICON_CLASS: Record<PurifierTone, string> = { air: "air", idle: "", error: "bad" };
@@ -103,6 +107,8 @@ export class BrinstarPurifierCard extends BaseCard<PurifierCardConfig> {
     if (!config?.entity) throw new Error("Set `entity`: the purifier's fan entity");
     if (config.speed_names !== undefined && (!Array.isArray(config.speed_names) || config.speed_names.some((n) => typeof n !== "string")))
       throw new Error("`speed_names` must be a list of names, slowest speed first");
+    if (config.plasmawave !== undefined && (typeof config.plasmawave !== "string" || !config.plasmawave.includes(".")))
+      throw new Error("`plasmawave` must be the PlasmaWave switch's entity ID");
     this.config = config;
   }
 
@@ -116,7 +122,7 @@ export class BrinstarPurifierCard extends BaseCard<PurifierCardConfig> {
 
   protected watched() {
     const c = this.config;
-    return c ? [c.entity, c.air_quality, c.filter] : [];
+    return c ? [c.entity, c.air_quality, c.filter, c.plasmawave] : [];
   }
 
   private moreInfo(entityId?: string) {
@@ -128,20 +134,15 @@ export class BrinstarPurifierCard extends BaseCard<PurifierCardConfig> {
     if (call) this.call("fan", call.service, { entity_id: this.config!.entity, ...call.data });
   }
 
-  /** On goes back to the mode it was in (the integration's own turn_on always picks Auto). */
-  private power(on: boolean, preset: unknown) {
-    const id = this.config!.entity;
-    if (on) this.call("fan", "turn_off", { entity_id: id });
-    else if (typeof preset === "string" && preset) this.call("fan", "set_preset_mode", { entity_id: id, preset_mode: preset });
-    else this.call("fan", "turn_on", { entity_id: id });
-  }
 
   protected render() {
     if (!this.config || !this.hass) return nothing;
     const c = this.config;
     const e = this.st(c.entity);
     const a = e?.attributes ?? {};
-    const v = purifierView(e?.state, a);
+    // With a PlasmaWave switch, an entity HA doesn't have reads as offline.
+    const plasmaSwitch = c.plasmawave ? (this.st(c.plasmawave)?.state ?? "unavailable") : undefined;
+    const v = purifierView(e?.state, a, plasmaSwitch);
     const name = c.name ?? (a.friendly_name as string | undefined) ?? "Air purifier";
     const head = purifierHeadline(v, purifierSpeeds(a.percentage_step, c.speed_names));
     const on = v.status === "on";
@@ -151,7 +152,13 @@ export class BrinstarPurifierCard extends BaseCard<PurifierCardConfig> {
     const choices = purifierChoices(v, a, c.speed_names);
     const modes = choices.filter((ch) => !ch.key.startsWith("speed-"));
     const speeds = choices.filter((ch) => ch.key.startsWith("speed-"));
-    const plasma = plasmaCall(v, a);
+    const plasmaSvc = c.plasmawave ? plasmaSwitchService(v) : undefined;
+    const plasmaFan = c.plasmawave ? undefined : plasmaCall(v, a);
+    const flipPlasma = plasmaSvc
+      ? () => this.call("switch", plasmaSvc, { entity_id: c.plasmawave })
+      : plasmaFan
+        ? () => this.send(plasmaFan)
+        : undefined;
     // A filter with no reading (e.g. the purifier is offline) is left out rather than shown empty.
     const filter = this.num(c.filter) !== undefined ? filterStatus(this.num(c.filter)) : undefined;
     const icon = on ? "mdi:air-purifier" : "mdi:air-purifier-off";
@@ -161,7 +168,7 @@ export class BrinstarPurifierCard extends BaseCard<PurifierCardConfig> {
       <div class="body">
         <div class="title">
           <button class="ico ${ICON_CLASS[head.tone]}" aria-label="Turn ${name} ${on ? "off" : "on"}" aria-pressed=${on ? "true" : "false"}
-            ?disabled=${offline} @click=${() => this.power(on, a.preset_mode)}>
+            ?disabled=${offline} @click=${() => this.send(powerCall(v, a))}>
             <ha-icon icon=${icon}></ha-icon>
           </button>
           <div class="who">
@@ -182,8 +189,8 @@ export class BrinstarPurifierCard extends BaseCard<PurifierCardConfig> {
               ${speeds.map((ch) => this.choice(ch, v, a, offline))}
             </div>`
           : nothing}
-        ${plasma
-          ? html`<button class="pill ${v.plasma ? "on" : ""}" aria-pressed=${v.plasma ? "true" : "false"} @click=${() => this.send(plasma)}>
+        ${flipPlasma
+          ? html`<button class="pill ${v.plasma ? "on" : ""}" aria-pressed=${v.plasma ? "true" : "false"} @click=${flipPlasma}>
               <ha-icon icon="mdi:shimmer"></ha-icon>PlasmaWave
             </button>`
           : nothing}

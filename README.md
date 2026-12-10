@@ -333,11 +333,11 @@ problem: binary_sensor.fridge_problem      # optional, on when it has no power
 
 ## Purifier card
 
-One air purifier, built for Winix (its integration folds PlasmaWave into the presets: "Auto", "Auto (PlasmaWave off)", "Manual", "Manual (PlasmaWave off)", "Sleep"). Other purifier fans with Auto or Sleep presets and speeds work too, without the PlasmaWave switch. A fan with speeds only and no presets shows only the speeds, and the line under its name gives its speed.
+One air purifier, built for Winix. The Winix cloud integration folds PlasmaWave into the presets ("Auto", "Auto (PlasmaWave off)", "Manual", "Manual (PlasmaWave off)", "Sleep"). A Winix C545 on ESPHome ([esphome-winix-c545](https://github.com/mill1000/esphome-winix-c545)) has the presets Auto and Sleep and PlasmaWave as its own switch: set `plasmawave` to that switch. Other purifier fans with Auto or Sleep presets and speeds work too, without the PlasmaWave switch. A fan with speeds only and no presets shows only the speeds, and the line under its name gives its speed.
 
-- The icon is the power switch. Turning on goes back to the mode it was in, since Winix's own turn-on always picks Auto.
+- The icon is the power switch. Turning on goes back to the preset it was in (`fan.turn_on` with that preset), since a plain turn-on on the Winix cloud integration always picks Auto. While it's off, Auto and Sleep also turn it on through `fan.turn_on`, because a preset call alone leaves an ESPHome Winix off.
 - One row of Auto, Sleep and each speed (Low, Med, High, Turbo on a four-speed purifier); a speed puts it in manual. In Auto and Sleep the purifier picks its own speed, which it doesn't report.
-- PlasmaWave switches on and off while it runs in Auto or at a set speed. Sleep doesn't report it.
+- PlasmaWave switches on and off while it runs in Auto or at a set speed. Sleep doesn't report it. With `plasmawave`, it comes from the switch and works in every mode, Sleep included.
 - The air quality while it runs: "Air good" muted, "Air fair" amber, "Air poor" or "Air very poor" ember, with its step on the 1–4 scale. It's hidden while off, because an off purifier keeps reporting its last level.
 - Filter life as a meter; amber "replace soon" at 10% or less, and "Replace" at 0.
 - Offline greys out the controls. Anywhere else on the card opens the purifier's dialog.
@@ -349,6 +349,7 @@ name: Air purifier                              # optional, defaults to its frie
 air_quality: sensor.living_room_air_quality     # optional, 1–4 or Good/Fair/Poor/Very poor
 filter: sensor.living_room_purifier_filter_life # optional, percent left
 speed_names: [Sleep, Low, High]                 # optional, names for the speeds, slowest first
+plasmawave: switch.living_room_plasmawave       # optional, PlasmaWave's own switch (ESPHome Winix)
 ```
 
 ## Kiln card
