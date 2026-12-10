@@ -7,6 +7,7 @@ import {
   parseStep,
   parseSteps,
   programProfile,
+  remainingProfile,
   stepTarget,
   type KilnInput,
 } from "../src/lib/kiln";
@@ -143,6 +144,61 @@ describe("programProfile", () => {
     const p = programProfile(CONE5, 72, 0);
     expect(Math.round(p[p.length - 1].t / MIN)).toBe(491);
     expect(p[p.length - 1].v).toBe(2147);
+  });
+});
+
+describe("remainingProfile", () => {
+  const STEPS = [
+    { temperature: 1000, rate: 500, hold_minutes: 0 },
+    { temperature: 2000, rate: 100, hold_minutes: 30 },
+    { temperature: 1500, rate: 9999, hold_minutes: 60 },
+  ];
+
+  it("ramps from the reading to the step target, then does the steps after it", () => {
+    expect(remainingProfile(STEPS, "Ramp 2 of 3", 1800, 0)).toEqual([
+      { t: 0, v: 1800 },
+      { t: 2 * HOUR, v: 2000 },
+      { t: 2 * HOUR + 30 * MIN, v: 2000 },
+      { t: 2 * HOUR + 30 * MIN, v: 1500 },
+      { t: 3 * HOUR + 30 * MIN, v: 1500 },
+    ]);
+  });
+
+  it("starts a hold step at the reading, with the full hold", () => {
+    expect(remainingProfile(STEPS, "Hold 3 of 3", 1500, 0)).toEqual([
+      { t: 0, v: 1500 },
+      { t: 0, v: 1500 },
+      { t: HOUR, v: 1500 },
+    ]);
+  });
+
+  it("stretches the times so that the last point is at the controller's end", () => {
+    // 2 h 30 min of ramp and hold become 5 h: each time doubles.
+    const p = remainingProfile(STEPS.slice(0, 2), "Ramp 2 of 2", 1800, 1000, 1000 + 5 * HOUR);
+    expect(p).toEqual([
+      { t: 1000, v: 1800 },
+      { t: 1000 + 4 * HOUR, v: 2000 },
+      { t: 1000 + 5 * HOUR, v: 2000 },
+    ]);
+  });
+
+  it("ends at the controller's end for the live Cone 5 Medium firing (Ramp 6 of 6 at 2010°F, 85 min left)", () => {
+    const now = NOW;
+    const end = now + 85 * MIN;
+    const p = remainingProfile(CONE5, "Ramp 6 of 6", 2010, now, end);
+    expect(p[0]).toEqual({ t: now, v: 2010 });
+    expect(p[p.length - 1]).toEqual({ t: end, v: 2147 });
+  });
+
+  it("does not stretch to an end that is not after the start", () => {
+    const p = remainingProfile(STEPS.slice(0, 2), "Ramp 2 of 2", 1800, 0, 0);
+    expect(p[p.length - 1].t).toBe(2 * HOUR + 30 * MIN);
+  });
+
+  it("is empty when the step is not known", () => {
+    expect(remainingProfile(STEPS, undefined, 1800, 0)).toEqual([]);
+    expect(remainingProfile(STEPS, "Ramp 4 of 3", 1800, 0)).toEqual([]);
+    expect(remainingProfile(STEPS, "Cooling", 1800, 0)).toEqual([]);
   });
 });
 

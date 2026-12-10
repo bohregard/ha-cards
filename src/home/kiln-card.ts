@@ -14,6 +14,7 @@ import {
   parseStep,
   parseSteps,
   programProfile,
+  remainingProfile,
   stepTarget,
   type KilnState,
   type KilnTone,
@@ -241,7 +242,7 @@ export class BrinstarKilnCard extends BaseCard<KilnCardConfig> {
     const title = c.title ?? "Kiln";
     const quiet = s.state === "off" || s.state === "unavailable";
     const firings = this.num(this.ent("firings"));
-    const chart = this.renderChart(s.state, temperature, steps, unit, lang);
+    const chart = this.renderChart(s.state, temperature, step, steps, unit, lang);
 
     return html`<ha-card>
       <button class="hit" aria-label="${title}: ${s.headline}" @click=${() => this.moreInfo(c.entity)}></button>
@@ -286,7 +287,7 @@ export class BrinstarKilnCard extends BaseCard<KilnCardConfig> {
     </div>`;
   }
 
-  private renderChart(st: KilnState, temperature: number | undefined, steps: ReturnType<typeof parseSteps>, unit: string, lang?: string) {
+  private renderChart(st: KilnState, temperature: number | undefined, step: string | undefined, steps: ReturnType<typeof parseSteps>, unit: string, lang?: string) {
     const w = this.window();
     if (!w || st === "unavailable") return nothing;
     const tempId = this.ent("temperature") ?? "";
@@ -296,7 +297,12 @@ export class BrinstarKilnCard extends BaseCard<KilnCardConfig> {
     const live = this.num(tempId);
     if (live !== undefined && (!actual.length || actual[actual.length - 1].t < this.now)) actual.push({ t: this.now, v: live });
     const startTemp = actual[0]?.v ?? temperature;
-    const profile = startTemp !== undefined && steps.length ? programProfile(steps, startTemp, w.start) : [];
+    // During a firing, the rest of the program from the live reading, to the controller's end time.
+    // The program from the start ends too early when the kiln is slower than its program.
+    const remaining = st === "firing" && live !== undefined ? remainingProfile(steps, step, live, this.now, this.time("estimated_end")) : [];
+    const profile = remaining.length
+      ? remaining
+      : startTemp !== undefined && steps.length ? programProfile(steps, startTemp, w.start) : [];
     const end = profile.length ? profile[profile.length - 1].t : w.start;
     const lastT = actual.length ? actual[actual.length - 1].t : w.start;
     const t1 = Math.max(w.active ? this.now : lastT, end, w.start + HOUR);
