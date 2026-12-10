@@ -166,6 +166,24 @@ export function programProfile(steps: ProgramStep[], startTemp: number, startTim
   return out;
 }
 
+/**
+ * The rest of the program from the reading `temp` at `now`: the current step (a hold starts at the
+ * reading, with its full hold), then the steps after it. The kiln is often slower than its program,
+ * so when the controller gives its end time (`end`), the times stretch or shrink to end there.
+ * Empty when the step is not known.
+ */
+export function remainingProfile(steps: ProgramStep[], step: string | undefined, temp: number, now: number, end?: number): ValuePoint[] {
+  const s = parseStep(step);
+  const current = s ? steps[s.n - 1] : undefined;
+  if (!s || !current) return [];
+  const hold = s.phase.toLowerCase() === "hold";
+  const p = programProfile([hold ? { ...current, rate: FULL_SPEED } : current, ...steps.slice(s.n)], temp, now);
+  const span = p[p.length - 1].t - now;
+  if (end === undefined || end <= now || span <= 0) return p;
+  const k = (end - now) / span;
+  return p.map((q) => ({ t: now + (q.t - now) * k, v: q.v }));
+}
+
 /** "Ramp 2 of 6" → { phase: "Ramp", n: 2, of: 6 }. */
 export function parseStep(text?: string): { phase: string; n: number; of: number } | undefined {
   const m = text ? /^\s*(\w+)\s+(\d+)\s+of\s+(\d+)\s*$/i.exec(text) : null;

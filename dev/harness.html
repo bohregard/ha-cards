@@ -647,6 +647,12 @@
       cases: {
         "firing, ramp 2": firing(40),
         "firing, ramp 4, with power": { ...firing(200), mutate: (s, st) => { firing(200).mutate(s, st); put(st, "sensor.shed_kiln_power", "9640", { unit_of_measurement: "W" }); } },
+        // As the real firing of 2026-12-09: behind its program, so the controller's end is after the program's.
+        "firing, ramp 6, behind the program": {
+          replies: hist({ started: 512, until: 0 }),
+          mutate: (_s, st) => kiln(st, { status: "Firing", firing: true, temp: 2010, setPoint: 2019, step: "Ramp 6 of 6", left: 85,
+            firingMin: 512, startedMin: 512, endedMin: 3 * 1440, cost: 10.4, peak: 2010, firings: 180 }),
+        },
         "cooling, done 2 h ago": {
           replies: hist({ started: 557 + 125, until: 0, firedMin: 557, cooledTo: 450 }),
           mutate: (_s, st) => kiln(st, { status: "Complete", temp: 450, startedMin: 557 + 125, endedMin: 125 }),
