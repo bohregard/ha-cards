@@ -138,7 +138,9 @@ export function fanSpeeds(step: number | undefined): FanSpeed[] {
   const n = Math.round(100 / step);
   if (n > 6) return [25, 50, 75, 100].map((pct) => ({ label: `${pct}%`, pct }));
   return Array.from({ length: n }, (_, i) => {
-    const pct = Math.round(((i + 1) * 100) / n);
+    // The top of the speed's band, as HA's ordered_list_item_to_percentage gives it: a three-speed
+    // fan's Med is 66, because HA reads 67 as High.
+    const pct = Math.floor(((i + 1) * 100) / n);
     return { label: SPEED_NAMES[n]?.[i] ?? `${pct}%`, pct };
   });
 }
