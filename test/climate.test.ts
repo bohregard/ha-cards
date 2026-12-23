@@ -113,9 +113,14 @@ describe("fanSpeeds", () => {
   it("names three speeds Low, Med, High at the percentages HA maps to them", () => {
     expect(fanSpeeds(100 / 3)).toEqual([
       { label: "Low", pct: 33 },
-      { label: "Med", pct: 67 },
+      { label: "Med", pct: 66 },
       { label: "High", pct: 100 },
     ]);
+  });
+
+  it("sends the top of each speed's band, as HA's ordered_list_item_to_percentage does", () => {
+    // HA maps 1-33 to Low, 34-66 to Med and 67-100 to High, so 67 would set High.
+    expect(fanSpeeds(100 / 6).map((s) => s.pct)).toEqual([16, 33, 50, 66, 83, 100]);
   });
 
   it("names two and four speeds", () => {
