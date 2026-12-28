@@ -352,6 +352,27 @@ speed_names: [Sleep, Low, High]                 # optional, names for the speeds
 plasmawave: switch.living_room_plasmawave       # optional, PlasmaWave's own switch (ESPHome Winix)
 ```
 
+## Purifiers card
+
+Every air purifier on one card, in the style of the climate card's fans. The purifiers work as on the [Purifier card](#purifier-card); PlasmaWave stays on that card.
+
+- The headline puts what needs you first: poor air, a filter to replace or running low, then a purifier that's offline. When all is well it says how many run.
+- A row for each purifier: its filter life with a meter (amber at 10% or less, "Replace filter" at 0), and its air quality while it runs.
+- Off, then its modes and speeds. Up to four buttons sit beside the name; a purifier with more gets them on a line of their own.
+- Tapping the name opens the purifier's dialog.
+
+```yaml
+type: custom:brinstar-purifiers-card
+title: Air purifiers                              # optional
+purifiers:
+  - entity: fan.living_room_purifier
+    name: Living Room                             # optional, defaults to its friendly name
+    filter: sensor.living_room_purifier_filter_life   # optional, percent left
+    air_quality: sensor.living_room_air_quality   # optional, 1–4 or Good/Fair/Poor/Very poor
+  - entity: fan.office_purifier
+    speed_names: [Sleep, Low, High]               # optional, names for the speeds, slowest first
+```
+
 ## Kiln card
 
 A Skutt kiln from the [skutt-kiln-mqtt](https://github.com/bohregard/skutt-kiln-mqtt) forwarder (MQTT discovery). Set only the `status` sensor. The card finds the other entities on the same device by their keys (`<slug>_temperature`, `<slug>_step`, `binary_sensor.<slug>_firing` and so on).

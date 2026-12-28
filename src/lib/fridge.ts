@@ -24,7 +24,7 @@ const MIN = 60_000;
 /** A door open this long is worth a look (amber), and this long needs you (ember). */
 const DOOR_WARN_MIN = 2;
 const DOOR_ALERT_MIN = 5;
-const FILTER_LOW = 10;
+export const FILTER_LOW = 10;
 
 /** `open` is undefined while the door sensor has no reading; `since` is when it opened. */
 export function doorStatus(d: { open?: boolean; since?: number }, now: number): DoorStatus {

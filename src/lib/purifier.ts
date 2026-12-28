@@ -1,3 +1,6 @@
+import { qualityLevel } from "./air";
+import { FILTER_LOW } from "./fridge";
+
 /**
  * An air purifier from its fan entity: on, off or offline, its mode (Auto, Sleep or a manual
  * speed) and PlasmaWave. Built for Winix, whose cloud integration folds PlasmaWave into the presets
@@ -164,4 +167,40 @@ export function purifierHeadline(v: PurifierView, speeds: PurifierSpeed[]): { to
   const what =
     v.mode === "auto" || v.mode === "sleep" ? MODE_LABEL[v.mode] : speed ?? (v.mode === "manual" ? "Manual" : "On");
   return { tone: "air", text: v.plasma ? `${what} · PlasmaWave` : what };
+}
+
+/** One purifier's row on the shared card: Off, then the same choices as the single card. */
+export function rowChoices(v: PurifierView, a: Attrs, names?: string[]): PurifierChoice[] {
+  return [{ key: "off", label: "Off", on: v.status === "off" }, ...purifierChoices(v, a, names)];
+}
+
+export function rowCall(key: string, v: PurifierView, a: Attrs): FanCall | undefined {
+  if (key !== "off") return choiceCall(key, v, a);
+  return v.status === "on" ? powerCall(v, a) : undefined;
+}
+
+export interface PurifierSummary {
+  name: string;
+  status: PurifierView["status"];
+  /** Air quality level, 1–4. */
+  air?: number;
+  /** Filter life left, in percent. */
+  filter?: number;
+}
+
+/** The shared card's one line: poor air, then a filter, then one that's offline, then how many run. */
+export function purifiersHeadline(rows: PurifierSummary[]): { tone: PurifierTone | "warn"; text: string } {
+  const poor = rows
+    .filter((r) => r.status === "on" && (r.air ?? 0) >= 3)
+    .sort((x, y) => y.air! - x.air!)
+    .map((r) => `${r.name} air ${qualityLevel(String(r.air))!.label.toLowerCase()}`);
+  const pct = (r: PurifierSummary) => (r.filter === undefined ? undefined : Math.round(r.filter));
+  const worn = rows.filter((r) => pct(r) !== undefined && pct(r)! <= 0).map((r) => `Replace ${r.name} filter`);
+  const low = rows.filter((r) => pct(r) !== undefined && pct(r)! > 0 && pct(r)! <= FILTER_LOW).map((r) => `${r.name} filter low`);
+  const gone = rows.filter((r) => r.status === "offline").map((r) => `${r.name} offline`);
+  const problems = [...poor, ...worn, ...low, ...gone];
+  if (problems.length) return { tone: poor.length ? "error" : "warn", text: problems[0] + (problems.length > 1 ? ` +${problems.length - 1}` : "") };
+  const running = rows.filter((r) => r.status === "on").length;
+  if (!running) return { tone: "idle", text: "All off" };
+  return { tone: "air", text: running === rows.length ? "All running" : `${running} of ${rows.length} running` };
 }
