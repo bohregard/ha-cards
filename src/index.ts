@@ -7,6 +7,7 @@ import { BrinstarClimateCard } from "./home/climate-card";
 import { BrinstarCreditCardsCard } from "./home/credit-cards-card";
 import { BrinstarPetsCard } from "./home/pets-card";
 import { BrinstarPurifierCard } from "./home/purifier-card";
+import { BrinstarPurifiersCard } from "./home/purifiers-card";
 import { BrinstarRoomCard } from "./home/room-card";
 import { BrinstarSecurityCard } from "./home/security-card";
 import { BrinstarWeatherCard } from "./home/weather-card";
@@ -76,6 +77,12 @@ const CARDS: [string, CustomElementConstructor, string, string][] = [
     BrinstarPurifierCard,
     "Brinstar Purifier Card",
     "An air purifier: power, Auto, Sleep and each speed, PlasmaWave, the air quality while it runs, and filter life.",
+  ],
+  [
+    "brinstar-purifiers-card",
+    BrinstarPurifiersCard,
+    "Brinstar Purifiers Card",
+    "Every air purifier on one card: Off, modes and speeds, filter life, and the air while it runs; problems first.",
   ],
   [
     "brinstar-kiln-card",

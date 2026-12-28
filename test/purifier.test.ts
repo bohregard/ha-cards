@@ -8,6 +8,9 @@ import {
   purifierHeadline,
   purifierSpeeds,
   purifierView,
+  purifiersHeadline,
+  rowChoices,
+  rowCall,
 } from "../src/lib/purifier";
 
 // A Winix C545 as its integration reports it.
@@ -267,5 +270,73 @@ describe("a purifier with a PlasmaWave switch", () => {
 
   it("still turns on from off with the turn_on preset", () => {
     expect(choiceCall("auto", purifierView("off", esp(), "off"), esp())).toEqual({ service: "turn_on", data: { preset_mode: "Auto" } });
+  });
+});
+
+// A Levoit on ESPHome: three speeds, no presets.
+const LEVOIT = { preset_modes: [], preset_mode: "", percentage_step: 100 / 3, percentage: 100 };
+
+describe("rowChoices", () => {
+  it("puts Off first, then the purifier's own choices", () => {
+    const names = ["Sleep", "Low", "High"];
+    expect(rowChoices(purifierView("on", LEVOIT), LEVOIT, names)).toEqual([
+      { key: "off", label: "Off", on: false },
+      { key: "speed-0", label: "Sleep", on: false },
+      { key: "speed-1", label: "Low", on: false },
+      { key: "speed-2", label: "High", on: true },
+    ]);
+  });
+
+  it("lights only Off while it's off", () => {
+    const a = attrs();
+    expect(rowChoices(purifierView("off", a), a).filter((c) => c.on).map((c) => c.key)).toEqual(["off"]);
+  });
+
+  it("lights nothing while offline", () => {
+    expect(rowChoices(purifierView("unavailable", LEVOIT), LEVOIT).some((c) => c.on)).toBe(false);
+  });
+});
+
+describe("rowCall", () => {
+  it("turns it off, and does nothing when it's already off or offline", () => {
+    expect(rowCall("off", purifierView("on", LEVOIT), LEVOIT)).toEqual({ service: "turn_off", data: {} });
+    expect(rowCall("off", purifierView("off", LEVOIT), LEVOIT)).toBeUndefined();
+    expect(rowCall("off", purifierView("unavailable", LEVOIT), LEVOIT)).toBeUndefined();
+  });
+
+  it("sets a speed or a mode like the single card", () => {
+    expect(rowCall("speed-1", purifierView("off", LEVOIT), LEVOIT)).toEqual({ service: "set_percentage", data: { percentage: 66 } });
+    expect(rowCall("sleep", purifierView("off", attrs()), attrs())).toEqual({ service: "turn_on", data: { preset_mode: "Sleep" } });
+  });
+});
+
+describe("purifiersHeadline", () => {
+  const row = (o = {}) => ({ name: "Office", status: "on" as const, ...o });
+
+  it("counts what's running when all is well", () => {
+    expect(purifiersHeadline([row({ filter: 91 }), row({ status: "off" as const })])).toEqual({ tone: "air", text: "1 of 2 running" });
+    expect(purifiersHeadline([row(), row()])).toEqual({ tone: "air", text: "All running" });
+    expect(purifiersHeadline([row({ status: "off" as const })])).toEqual({ tone: "idle", text: "All off" });
+  });
+
+  it("puts poor air first, then a filter, then one that's offline", () => {
+    const poor = row({ name: "Living Room", air: 3 });
+    const worn = row({ name: "Master", filter: 0 });
+    const gone = row({ name: "Shed", status: "offline" as const });
+    expect(purifiersHeadline([gone, worn, poor])).toEqual({ tone: "error", text: "Living Room air poor +2" });
+    expect(purifiersHeadline([gone, worn])).toEqual({ tone: "warn", text: "Replace Master filter +1" });
+    expect(purifiersHeadline([gone, row()])).toEqual({ tone: "warn", text: "Shed offline" });
+  });
+
+  it("says a low filter is low before it runs out", () => {
+    expect(purifiersHeadline([row({ filter: 8 })])).toEqual({ tone: "warn", text: "Office filter low" });
+  });
+
+  it("counts one purifier's two problems", () => {
+    expect(purifiersHeadline([row({ air: 4, filter: 5 })])).toEqual({ tone: "error", text: "Office air very poor +1" });
+  });
+
+  it("ignores the stale air level of a purifier that's off", () => {
+    expect(purifiersHeadline([row({ status: "off" as const, air: 4 })])).toEqual({ tone: "idle", text: "All off" });
   });
 });

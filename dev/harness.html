@@ -8,7 +8,7 @@
   Visual harness for the pet cards. Serve the repo root over HTTP (python3 -m http.server)
   and open /dev/harness.html. Needs dev/fixture.json (recorded from a real Home Assistant,
   git-ignored) and a built dist/brinstar-cards.js.
-  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|vacuum-page|credit-cards|laundry|fridge|purifier|kiln
+  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|vacuum-page|credit-cards|laundry|fridge|purifier|purifiers|kiln
   The Home cards (rooms, pets, weather, energy) also need dev/fixture-home.json, written by the
   workspace's recorder with that house's card configs; it is merged over fixture.json.
 -->
@@ -554,6 +554,36 @@
         "replace filter, off": (_s, st) => purifier(st, { state: "off", filter: 0 }),
         "offline": (_s, st) => { purifier(st); st[PE].state = "unavailable"; st[PQ].state = "unavailable"; st[PF].state = "unavailable"; },
         "no sensors": { config: { type: "custom:brinstar-purifier-card", entity: PE }, mutate: (_s, st) => purifier(st) },
+      },
+    };
+  }
+
+  // Purifiers: two Winix-style purifiers (one with ESPHome's presets) and two with three speeds.
+  {
+    const put = (st, id, state, attributes = {}) => { const t = new Date().toISOString(); st[id] = { entity_id: id, state, attributes, last_changed: t, last_updated: t }; };
+    const setup = (st, o = {}) => {
+      put(st, "fan.p_living", "on", { preset_modes: ["Auto", "Sleep"], preset_mode: "Auto", percentage: 25, percentage_step: 25 });
+      put(st, "sensor.p_living_air", o.air ?? "Good"); put(st, "sensor.p_living_filter", "90.4");
+      put(st, "fan.p_master", "on", { preset_modes: [], preset_mode: "", percentage: 100, percentage_step: 100 / 3 });
+      put(st, "sensor.p_master_filter", String(o.master ?? 90.8));
+      put(st, "fan.p_office", o.office ?? "on", { preset_modes: [], preset_mode: "", percentage: 66, percentage_step: 100 / 3 });
+      put(st, "sensor.p_office_filter", String(o.officeFilter ?? 90.7));
+      put(st, "fan.p_shed", "off", { preset_modes: ["Auto", "Auto (PlasmaWave off)", "Manual", "Manual (PlasmaWave off)", "Sleep"], preset_mode: null, percentage: null, percentage_step: 25 });
+      put(st, "sensor.p_shed_filter", "unknown");
+    };
+    const names = ["Sleep", "Low", "High"];
+    SUITES.purifiers = {
+      config: { type: "custom:brinstar-purifiers-card", purifiers: [
+        { entity: "fan.p_living", name: "Living Room", filter: "sensor.p_living_filter", air_quality: "sensor.p_living_air" },
+        { entity: "fan.p_master", name: "Master", filter: "sensor.p_master_filter", speed_names: names },
+        { entity: "fan.p_office", name: "Office", filter: "sensor.p_office_filter", speed_names: names },
+        { entity: "fan.p_shed", name: "Shed", filter: "sensor.p_shed_filter" },
+      ] },
+      cases: {
+        "three running": (_s, st) => setup(st),
+        "poor air, filters low and spent": (_s, st) => setup(st, { air: "Poor", master: 8, officeFilter: 0 }),
+        "office offline": (_s, st) => { setup(st, { office: "unavailable" }); st["sensor.p_office_filter"].state = "unavailable"; },
+        "all off": (_s, st) => { setup(st); for (const k of ["living", "master", "office"]) st[`fan.p_${k}`].state = "off"; },
       },
     };
   }
