@@ -28,8 +28,9 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
     css`
       ha-card.lit { box-shadow: 0 8px 26px -14px color-mix(in srgb, var(--bp-lamp) 70%, transparent), var(--ha-card-box-shadow, none); }
       .title .name { font-size: 1.05rem; }
-      .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-      @container (min-width: 520px) { .list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      /* Two columns; a dimmer spans both for its slider. Dense: a later light fills the gap a dimmer leaves. */
+      .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 8px; }
+      .light.dim { grid-column: 1 / -1; }
       .light {
         box-sizing: border-box; position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 12px;
         border-radius: 18px; border: 1px solid color-mix(in srgb, var(--bp-lamp) 28%, var(--bp-line));
@@ -46,6 +47,16 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
         background: var(--bp-lamp);
       }
       .switch::after { content: ""; position: absolute; top: 3px; left: 23px; width: 22px; height: 22px; border-radius: 50%; background: var(--bp-card); transition: left 0.2s ease; }
+      /* Half a narrow card is about 160px: a smaller icon and switch leave room for the name, on up to two lines. */
+      @container (max-width: 519px) {
+        .light:not(.dim) { gap: 6px; min-height: 54px; padding: 8px; }
+        .light:not(.dim) .ico { width: 24px; height: 24px; --mdc-icon-size: 15px; }
+        .light:not(.dim) b { font-size: 0.8rem; line-height: 1.2; white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+        .light:not(.dim) .switch { width: 38px; height: 24px; border-radius: 12px; }
+        .light:not(.dim) .switch::after { left: 17px; width: 18px; height: 18px; }
+        .light:not(.dim) .switch::before { content: ""; position: absolute; inset: -14px -10px; } /* a full-height touch target */
+      }
+      @container (max-width: 349px) { .light:not(.dim) .ico { display: none; } .light:not(.dim) { padding-left: 12px; } }
       .switch:focus-visible, .fav:focus-visible, .act:focus-visible { outline: 2px solid var(--bp-lamp); outline-offset: 2px; }
       .act {
         flex: none; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--bp-line); background: none;
@@ -101,14 +112,14 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
 
   private row(l: LightOn): TemplateResult {
     const pct = this.dragging?.id === l.entity ? this.dragging.pct : l.pct;
-    return html`<div class="light">
+    return html`<div class="light ${l.dimmable ? "dim" : ""}">
       ${l.dimmable ? html`<span class="fill" style="width:${pct}%"></span>` : nothing}
       <span class="ico lit"><ha-icon icon=${l.icon}></ha-icon></span>
       <div class="txt">
         <b>${l.name}</b>
-        <span class="lvl">${l.dimmable ? `${pct}%` : "On"}</span>
         ${l.dimmable
-          ? html`<input type="range" min="1" max="100" .value=${String(pct)} aria-label="${l.name} brightness"
+          ? html`<span class="lvl">${pct}%</span>
+              <input type="range" min="1" max="100" .value=${String(pct)} aria-label="${l.name} brightness"
               @input=${(e: Event) => (this.dragging = { id: l.entity, pct: Number((e.target as HTMLInputElement).value) })}
               @change=${(e: Event) => {
                 this.turn(l.entity, true, { brightness_pct: Number((e.target as HTMLInputElement).value) });
