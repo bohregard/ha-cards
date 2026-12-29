@@ -2,7 +2,7 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { BaseCard } from "../lib/base-card";
-import { HoldDrag } from "../lib/hold-drag";
+import { dragWidth, HoldDrag } from "../lib/hold-drag";
 import { favouritesOff, lightsHeadline, lightsOn, type LightOn, type LightRef } from "../lib/lights";
 import { homeStyles } from "./home-styles";
 
@@ -58,7 +58,7 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
     css`
       ha-card.lit { box-shadow: 0 8px 26px -14px color-mix(in srgb, var(--bp-lamp) 70%, transparent), var(--ha-card-box-shadow, none); }
       .title .name { font-size: 1.05rem; }
-      /* Two columns; a dimmer spans both for its slider. Dense: a later light fills the gap a dimmer leaves. */
+      /* Two columns; a dimmer with a slider spans both. Dense: a later light fills the gap a dimmer leaves. */
       .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 8px; }
       .light.dim { grid-column: 1 / -1; }
       .light {
@@ -170,7 +170,7 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
     if (!e.isPrimary || e.button !== 0) return;
     const el = e.currentTarget as HTMLElement;
     this.holding = { id, el, pointer: e.pointerId };
-    this.hold.down(e.clientX, e.clientY, pct, el.clientWidth);
+    this.hold.down(e.clientX, e.clientY, pct, dragWidth(e.clientX, pct, el.clientWidth, window.innerWidth));
   }
 
   /** While a light is held, its touch must not scroll the page or reach a swipe-to-change-page listener. */
@@ -194,11 +194,11 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
   private holdRow(l: LightOn): TemplateResult {
     const pct = (this.dragging?.id === l.entity ? this.dragging.pct : l.pct) ?? 100;
     const held = this.held === l.entity;
-    return html`<div class="light dim hold ${held ? "held" : ""}">
+    return html`<div class="light hold ${held ? "held" : ""}">
       <span class="fill" style="width:${pct}%"></span>
       <span class="ico lit"><ha-icon icon=${l.icon}></ha-icon></span>
-      <div class="txt"><b>${l.name}</b><span class="lvl">${pct}%${held ? "" : " · hold and drag to dim"}</span></div>
-      <div class="grab" role="slider" tabindex="0" aria-label="${l.name} brightness" aria-valuemin="1" aria-valuemax="100" aria-valuenow=${pct} aria-valuetext="${pct}%"
+      <div class="txt"><b>${l.name}</b><span class="lvl">${pct}%</span></div>
+      <div class="grab" title="Hold and drag to dim" role="slider" tabindex="0" aria-label="${l.name} brightness" aria-valuemin="1" aria-valuemax="100" aria-valuenow=${pct} aria-valuetext="${pct}%"
         @pointerdown=${(e: PointerEvent) => this.press(e, l.entity, pct)}
         @pointermove=${(e: PointerEvent) => this.hold.move(e.clientX, e.clientY)}
         @pointerup=${() => this.hold.up()}

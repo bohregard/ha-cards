@@ -1,5 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HOLD_MS, HoldDrag } from "../src/lib/hold-drag";
+import { dragWidth, HOLD_MS, HoldDrag } from "../src/lib/hold-drag";
+
+describe("dragWidth", () => {
+  it("is the light's own width when the finger has room for both ends", () => {
+    expect(dragWidth(200, 50, 160, 390)).toBe(160);
+  });
+  it("is shorter near a screen edge, so 1% and 100% stay in reach", () => {
+    expect(dragWidth(92, 100, 160, 390)).toBe(80);
+    expect(dragWidth(338, 0, 160, 390)).toBe(40);
+  });
+  it("never gets too fast to control", () => {
+    expect(dragWidth(14, 100, 160, 390)).toBe(40);
+  });
+});
 
 describe("HoldDrag", () => {
   const log: [string, number?][] = [];

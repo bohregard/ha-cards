@@ -3,6 +3,17 @@ export const HOLD_MS = 350;
 /** A finger that moves more than this first is scrolling or swiping. */
 const SLOP_PX = 10;
 
+/** Fingers can't use the last few pixels of a screen. */
+const EDGE_PX = 12;
+const MIN_WIDTH_PX = 40;
+
+/** How far a drag from 0 to 100 is: the light's width, or less when a screen edge would stop the finger first. */
+export function dragWidth(x: number, pct: number, width: number, screen: number): number {
+  const down = pct > 0 ? (x - EDGE_PX) / (pct / 100) : Infinity;
+  const up = pct < 100 ? (screen - EDGE_PX - x) / (1 - pct / 100) : Infinity;
+  return Math.max(MIN_WIDTH_PX, Math.min(width, down, up));
+}
+
 interface Handlers {
   start(value: number): void;
   change(value: number): void;
