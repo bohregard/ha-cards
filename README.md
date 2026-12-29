@@ -154,7 +154,7 @@ navigation_path: /dashboard-home/pets    # optional
 The lights that are on, and the favourites that aren't.
 
 - **Headline:** "2 lights on" or "All lights off". **All off** switches off every light on the card, plus any `all_off_extra` entities, in one tap.
-- **Each light that's on:** its area's icon, a switch to turn it off, and for dimmers a brightness slider with the level shown as a fill. They sit in two columns; a dimmer spans both.
+- **Each light that's on:** its area's icon, a switch to turn it off, and for dimmers a brightness slider with the level shown as a fill. They sit in two columns; a dimmer spans both. With `dimmer: hold` there is no slider: hold the light and drag sideways, and its background shows the level. A quick swipe still scrolls the page.
 - **Turn on:** favourites that are off, as one-tap buttons with their area's icon.
 
 ```yaml
@@ -164,6 +164,7 @@ lights:                                  # every light, in the order to list the
   - { entity: light.kitchen, name: Kitchen, icon: mdi:fridge-outline }
 favourites: [light.living_room, light.kitchen]   # optional
 all_off_extra: [switch.display_lights]           # optional
+dimmer: hold                             # optional: slider (default) or hold
 ```
 
 ## Security card
