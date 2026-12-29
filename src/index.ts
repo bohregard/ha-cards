@@ -6,6 +6,7 @@ import { BrinstarLightsCard } from "./home/lights-card";
 import { BrinstarClimateCard } from "./home/climate-card";
 import { BrinstarCreditCardsCard } from "./home/credit-cards-card";
 import { BrinstarPetsCard } from "./home/pets-card";
+import { BrinstarPresenceCard } from "./home/presence-card";
 import { BrinstarPurifierCard } from "./home/purifier-card";
 import { BrinstarPurifiersCard } from "./home/purifiers-card";
 import { BrinstarRoomCard } from "./home/room-card";
@@ -71,6 +72,12 @@ const CARDS: [string, CustomElementConstructor, string, string][] = [
     BrinstarFridgeCard,
     "Brinstar Fridge Card",
     "A fridge at a glance: the door and how long it's been open, no power, filter life, set temperatures, Ice Plus and water used today.",
+  ],
+  [
+    "brinstar-presence-card",
+    BrinstarPresenceCard,
+    "Brinstar Presence Card",
+    "What Frigate sees on every camera now or saw last, with a timeline of the last hours per camera.",
   ],
   [
     "brinstar-purifier-card",
