@@ -352,6 +352,23 @@ speed_names: [Sleep, Low, High]                 # optional, names for the speeds
 plasmawave: switch.living_room_plasmawave       # optional, PlasmaWave's own switch (ESPHome Winix)
 ```
 
+## Presence card
+
+What Frigate sees on every camera. The headline says how many cameras see a person, cat or dog now, with one chip per camera and its counts. When nothing is seen it says "All quiet" and what was seen last. A camera with no reading is named, so "All quiet" always means every camera was read. **Show details** opens a timeline of the last hours for each camera that saw something; the history is only read then. A chip or a row opens the camera's `path`.
+
+It uses Frigate's `binary_sensor.<camera>_<object>_occupancy` and `sensor.<camera>_<object>_count` for `person`, `cat` and `dog`.
+
+```yaml
+type: custom:brinstar-presence-card
+title: Presence            # optional
+hours: 3                   # timeline length, optional
+expanded: false            # start with the details open, optional
+cameras:
+  - camera: front_door     # the camera's name in Frigate's entities
+    name: Front door
+    path: /my-dashboard/front-door   # optional
+```
+
 ## Purifiers card
 
 Every air purifier on one card, in the style of the climate card's fans. The purifiers work as on the [Purifier card](#purifier-card); PlasmaWave stays on that card.

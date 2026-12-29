@@ -8,7 +8,7 @@
   Visual harness for the pet cards. Serve the repo root over HTTP (python3 -m http.server)
   and open /dev/harness.html. Needs dev/fixture.json (recorded from a real Home Assistant,
   git-ignored) and a built dist/brinstar-cards.js.
-  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|vacuum-page|credit-cards|laundry|fridge|purifier|purifiers|kiln
+  Query: ?theme=light|dark  &w=<card width px>  &only=feeder|fountain|litter|rooms|pets|weather|energy|security|lights|climate|vacuum|vacuum-page|credit-cards|laundry|fridge|purifier|purifiers|presence|kiln
   The Home cards (rooms, pets, weather, energy) also need dev/fixture-home.json, written by the
   workspace's recorder with that house's card configs; it is merged over fixture.json.
 -->
@@ -586,6 +586,31 @@
         "all off": (_s, st) => { setup(st); for (const k of ["living", "master", "office"]) st[`fan.p_${k}`].state = "off"; },
       },
     };
+  }
+
+  // Presence: four made-up Frigate cameras. Each entry is [state, minutes since it changed, count].
+  {
+    const cams = { pr_door: "Front door", pr_den: "Living room", pr_yard: "Back yard", pr_shed: "Shed" };
+    const mk = (over = {}) => (_s, st) => { for (const c of Object.keys(cams)) for (const o of ["person", "cat", "dog"]) {
+      const [state, min, n] = over[`${c}_${o}`] ?? ["off", 3000];
+      const last_changed = new Date(Date.now() - min * 60000).toISOString();
+      st[`binary_sensor.${c}_${o}_occupancy`] = { entity_id: "x", state, attributes: {}, last_changed, last_updated: last_changed };
+      st[`sensor.${c}_${o}_count`] = { entity_id: "x", state: String(n ?? (state === "on" ? 1 : 0)), attributes: {}, last_changed, last_updated: last_changed };
+    } };
+    const hist = (rows) => { const all = Object.keys(cams).flatMap((c) => ["person", "cat", "dog"].map((o) => `binary_sensor.${c}_${o}_occupancy`));
+      return { [`history|${all.slice().sort().join(",")}`]: Object.fromEntries(all.map((id) => [id, (rows[id.slice(14, -10)] ?? [["off", 180]]).map(([s, m]) => ({ s, lu: (Date.now() - m * 60000) / 1000 }))])) }; };
+    const rows = { pr_den_person: [["off", 180], ["on", 120], ["off", 80], ["on", 40]], pr_den_dog: [["on", 180], ["off", 150], ["on", 12]], pr_door_person: [["off", 180], ["on", 26], ["off", 25]] };
+    const busy = { pr_den_person: ["on", 40, 2], pr_den_dog: ["on", 12], pr_yard_cat: ["on", 1], pr_door_person: ["off", 25] };
+    const config = { type: "custom:brinstar-presence-card", cameras: Object.entries(cams).map(([camera, name]) => ({ camera, name, path: `/cam-${camera}` })) };
+    const gone = Object.fromEntries(["person", "cat", "dog"].map((o) => [`pr_shed_${o}`, ["unavailable", 5]]));
+    SUITES.presence = { config, cases: {
+      "quiet": mk({ pr_door_person: ["off", 25] }),
+      "quiet, open": { config: { ...config, expanded: true }, mutate: mk(), replies: hist({}) },
+      "two cameras": mk(busy),
+      "two cameras, open": { config: { ...config, expanded: true }, mutate: mk(busy), replies: hist(rows) },
+      "shed has no reading": { config: { ...config, expanded: true }, mutate: mk({ ...gone, pr_door_person: ["off", 25] }), replies: hist({ pr_door_person: rows.pr_door_person }) },
+      "Frigate offline": { mutate: (s, st) => { mk()(s, st); for (const id of Object.keys(st)) if (id.includes(".pr_")) st[id].state = "unavailable"; } },
+    } };
   }
 
   // Kiln: a made-up Skutt kiln "Calcifer" from skutt-kiln-mqtt (MQTT discovery: platform mqtt,
