@@ -22,6 +22,7 @@ describe("HoldDrag", () => {
       change: (v) => log.push(["change", v]),
       end: (v) => log.push(["end", v]),
       cancel: () => log.push(["cancel"]),
+      tap: () => log.push(["tap"]),
     });
   beforeEach(() => { log.length = 0; vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
@@ -57,11 +58,20 @@ describe("HoldDrag", () => {
     d.up();
     expect(log).toEqual([["start", 40], ["cancel"]]);
   });
-  it("does nothing on a tap", () => {
+  it("is a tap when it is let go before the hold, once", () => {
     const d = make();
     d.down(100, 10, 40, 200);
+    d.move(103, 12);
+    d.up();
     d.up();
     vi.advanceTimersByTime(1000);
+    expect(log).toEqual([["tap"]]);
+  });
+  it("is not a tap when the page takes the touch to scroll", () => {
+    const d = make();
+    d.down(100, 10, 40, 200);
+    d.cancel();
+    d.up();
     expect(log).toEqual([]);
   });
   it("stays between 1 and 100: dimming never turns the light off", () => {

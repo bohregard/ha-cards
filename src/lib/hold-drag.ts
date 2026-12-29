@@ -19,6 +19,8 @@ interface Handlers {
   change(value: number): void;
   end(value: number): void;
   cancel(): void;
+  /** Let go before the hold, without moving. */
+  tap(): void;
 }
 
 /**
@@ -66,6 +68,9 @@ export class HoldDrag {
     if (this.active && this.value !== this.from) {
       this.active = false;
       this.on.end(this.value);
+    } else if (this.timer) {
+      this.clear();
+      this.on.tap();
     } else this.cancel();
   }
 
