@@ -51,6 +51,7 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
       this.held = undefined;
       this.dragging = undefined;
     },
+    tap: () => this.turn(this.holding!.id, false),
   });
 
   static styles = [
@@ -77,28 +78,28 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
         background: var(--bp-lamp);
       }
       .switch::after { content: ""; position: absolute; top: 3px; left: 23px; width: 22px; height: 22px; border-radius: 50%; background: var(--bp-card); transition: left 0.2s ease; }
-      /* Half a narrow card is about 160px: a smaller icon and switch leave room for the name, on up to two lines. */
+      /* Half a narrow card is about 160px: a smaller icon leaves room for the name, on up to two lines. */
+      /* The whole light is the control: a tap turns it off, and its background says how bright it is. */
+      button.light { font: inherit; color: inherit; text-align: left; width: 100%; margin: 0; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: transform 0.2s ease; }
+      button.light:focus-visible { outline: 2px solid var(--bp-lamp); outline-offset: 2px; }
+      button.light:active, .light.hold:active:not(.held) { transform: scale(0.97); }
       .light.hold { min-height: 60px; transition: transform 0.2s ease, box-shadow 0.2s ease; }
-      .light.hold .fill { background: color-mix(in srgb, var(--bp-lamp) 34%, transparent); }
+      .light:not(.dim) .fill { background: color-mix(in srgb, var(--bp-lamp) 34%, transparent); }
       .light.hold .lvl { color: color-mix(in srgb, var(--bp-text) 80%, transparent); }
-      .light.hold .switch { z-index: 2; }
       /* Vertical swipes still scroll the page; the hold takes over the touch only once it starts. */
-      .grab { position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: auto; cursor: ew-resize; touch-action: pan-y;
+      .grab { position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: auto; cursor: pointer; touch-action: pan-y;
         user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
       .grab:focus-visible { outline: 2px solid var(--bp-lamp); outline-offset: -2px; }
       .light.held { transform: scale(1.02); box-shadow: 0 0 0 2px var(--bp-lamp); }
+      .light.held .grab { cursor: ew-resize; }
       .light.held .fill { transition: none; }
       .light.held .lvl { color: var(--bp-text); font-weight: 600; }
-      @media (prefers-reduced-motion: reduce) { .light.hold, .light .fill { transition: none; } .light.held { transform: none; } }
+      @media (prefers-reduced-motion: reduce) { button.light, .light.hold, .light .fill { transition: none; } button.light:active, .light.hold:active:not(.held), .light.held { transform: none; } }
       @container (max-width: 519px) {
-        .light:not(.dim) { gap: 6px; min-height: 54px; padding: 8px; }
-        .light:not(.dim) .ico { width: 24px; height: 24px; --mdc-icon-size: 15px; }
-        .light:not(.dim) b { font-size: 0.8rem; line-height: 1.2; white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-        .light:not(.dim) .switch { width: 38px; height: 24px; border-radius: 12px; }
-        .light:not(.dim) .switch::after { left: 17px; width: 18px; height: 18px; }
-        .light:not(.dim) .switch::before { content: ""; position: absolute; inset: -14px -10px; } /* a full-height touch target */
+        .light:not(.dim) { gap: 8px; min-height: 54px; padding: 8px 10px; }
+        .light:not(.dim) .ico { width: 30px; height: 30px; --mdc-icon-size: 18px; }
+        .light:not(.dim) b { font-size: 0.85rem; line-height: 1.2; white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
       }
-      @container (max-width: 349px) { .light:not(.dim) .ico { display: none; } .light:not(.dim) { padding-left: 12px; } }
       .switch:focus-visible, .fav:focus-visible, .act:focus-visible { outline: 2px solid var(--bp-lamp); outline-offset: 2px; }
       .act {
         flex: none; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--bp-line); background: none;
@@ -184,6 +185,11 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
   };
 
   private keys(e: KeyboardEvent, id: string, pct: number) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (!e.repeat) this.turn(id, false);
+      return;
+    }
     const to = { ArrowRight: pct + 5, ArrowUp: pct + 5, ArrowLeft: pct - 5, ArrowDown: pct - 5, Home: 1, End: 100 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
@@ -198,42 +204,44 @@ export class BrinstarLightsCard extends BaseCard<LightsCardConfig> {
       <span class="fill" style="width:${pct}%"></span>
       <span class="ico lit"><ha-icon icon=${l.icon}></ha-icon></span>
       <div class="txt"><b>${l.name}</b><span class="lvl">${pct}%</span></div>
-      <div class="grab" title="Hold and drag to dim" role="slider" tabindex="0" aria-label="${l.name} brightness" aria-valuemin="1" aria-valuemax="100" aria-valuenow=${pct} aria-valuetext="${pct}%"
+      <div class="grab" title="Tap to turn off, hold and drag to dim" role="slider" tabindex="0" aria-label="${l.name} brightness, Enter turns it off" aria-valuemin="1" aria-valuemax="100" aria-valuenow=${pct} aria-valuetext="${pct}%"
         @pointerdown=${(e: PointerEvent) => this.press(e, l.entity, pct)}
         @pointermove=${(e: PointerEvent) => this.hold.move(e.clientX, e.clientY)}
         @pointerup=${() => this.hold.up()}
         @pointercancel=${() => this.hold.cancel()}
         @touchmove=${this.touchMove}
         @contextmenu=${(e: Event) => e.preventDefault()}
-        @keydown=${(e: KeyboardEvent) => this.keys(e, l.entity, pct)}></div>
-      ${this.offSwitch(l)}
+        @keydown=${(e: KeyboardEvent) => this.keys(e, l.entity, pct)}
+        @click=${(e: MouseEvent) => { if (e.detail === 0) this.turn(l.entity, false); /* a screen reader's click has no pointer events */ }}></div>
     </div>`;
-  }
-
-  private offSwitch(l: LightOn): TemplateResult {
-    return html`<button class="switch" role="switch" aria-checked="true" aria-label="Turn off ${l.name}" title="Turn off ${l.name}"
-      @click=${() => this.turn(l.entity, false)}></button>`;
   }
 
   private row(l: LightOn): TemplateResult {
     if (l.dimmable && this.config!.dimmer === "hold") return this.holdRow(l);
+    if (!l.dimmable) {
+      return html`<button class="light" aria-label="Turn off ${l.name}" title="Turn off ${l.name}" @click=${() => this.turn(l.entity, false)}>
+        <span class="fill" style="width:100%"></span>
+        <span class="ico lit"><ha-icon icon=${l.icon}></ha-icon></span>
+        <span class="txt"><b>${l.name}</b></span>
+      </button>`;
+    }
     const pct = this.dragging?.id === l.entity ? this.dragging.pct : l.pct;
-    return html`<div class="light ${l.dimmable ? "dim" : ""}">
-      ${l.dimmable ? html`<span class="fill" style="width:${pct}%"></span>` : nothing}
+    // The slider takes the taps here, so this light keeps a switch.
+    return html`<div class="light dim">
+      <span class="fill" style="width:${pct}%"></span>
       <span class="ico lit"><ha-icon icon=${l.icon}></ha-icon></span>
       <div class="txt">
         <b>${l.name}</b>
-        ${l.dimmable
-          ? html`<span class="lvl">${pct}%</span>
-              <input type="range" min="1" max="100" .value=${String(pct)} aria-label="${l.name} brightness"
-              @input=${(e: Event) => (this.dragging = { id: l.entity, pct: Number((e.target as HTMLInputElement).value) })}
-              @change=${(e: Event) => {
-                this.turn(l.entity, true, { brightness_pct: Number((e.target as HTMLInputElement).value) });
-                this.dragging = undefined;
-              }} />`
-          : nothing}
+        <span class="lvl">${pct}%</span>
+        <input type="range" min="1" max="100" .value=${String(pct)} aria-label="${l.name} brightness"
+          @input=${(e: Event) => (this.dragging = { id: l.entity, pct: Number((e.target as HTMLInputElement).value) })}
+          @change=${(e: Event) => {
+            this.turn(l.entity, true, { brightness_pct: Number((e.target as HTMLInputElement).value) });
+            this.dragging = undefined;
+          }} />
       </div>
-      ${this.offSwitch(l)}
+      <button class="switch" role="switch" aria-checked="true" aria-label="Turn off ${l.name}" title="Turn off ${l.name}"
+        @click=${() => this.turn(l.entity, false)}></button>
     </div>`;
   }
 
