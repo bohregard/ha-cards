@@ -4,7 +4,7 @@ import { fountainArt } from "../art/fountain";
 import { litterArt } from "../art/litter";
 import { BaseCard } from "../lib/base-card";
 import { findOnDevice } from "../lib/entities";
-import { feederStatus, nextMeal, type Meal } from "../lib/feeder";
+import { DEFAULT_HOPPER_SCOOPS, feederStatus, foodEstimate, nextMeal, type Meal } from "../lib/feeder";
 import { fountainStatus, pumpReason } from "../lib/fountain";
 import { when } from "../lib/format";
 import { litterStatus } from "../lib/litter";
@@ -20,6 +20,10 @@ export interface PetsCardConfig {
   litter?: string;
   /** Any entity of each ESPHome feeder (e.g. its last-fed sensor). */
   feeders?: { entity: string; name?: string }[];
+  /** Scoops in a full feeder hopper. */
+  hopper_scoops?: number;
+  /** A feeder is low when this many scoops or fewer are left. */
+  low_scoops?: number;
   /** Any entity of the fountain (e.g. its water weight sensor). */
   fountain?: string;
   capacity_grams?: number;
@@ -89,6 +93,7 @@ export class BrinstarPetsCard extends BaseCard<PetsCardConfig> {
       feeders: (c.feeders ?? []).map((f) => ({
         ...f,
         lastFed: s(f.entity, "sensor", "last_fed") ?? f.entity,
+        used: s(f.entity, "sensor", "scoops_since_refill"),
         signal: s(f.entity, "sensor", "signal"),
         low: s(f.entity, "binary_sensor", "food_low"),
         empty: s(f.entity, "binary_sensor", "food_empty"),
@@ -110,7 +115,7 @@ export class BrinstarPetsCard extends BaseCard<PetsCardConfig> {
     const i = this.ids();
     return [
       this.config!.litter, ...Object.values(i.litter || {}),
-      ...i.feeders.flatMap((f) => [f.lastFed, f.signal, f.low, f.empty, f.jammed, ...f.meals.flatMap((m) => [m.time, m.scoops])]),
+      ...i.feeders.flatMap((f) => [f.lastFed, f.used, f.signal, f.low, f.empty, f.jammed, ...f.meals.flatMap((m) => [m.time, m.scoops])]),
       ...Object.values(i.fountain || {}),
     ];
   }
@@ -143,7 +148,11 @@ export class BrinstarPetsCard extends BaseCard<PetsCardConfig> {
 
     for (const f of i.feeders) {
       const online = this.st(f.signal)?.state !== "unavailable" && this.st(f.lastFed)?.state !== "unavailable";
-      const status = feederStatus({ online, jammed: this.on(f.jammed), empty: this.on(f.empty), low: this.on(f.low) });
+      const est = foodEstimate({ feeds: [], used: this.num(f.used), empty: this.on(f.empty), hopperScoops: this.config!.hopper_scoops ?? DEFAULT_HOPPER_SCOOPS, now });
+      const status = feederStatus({
+        online, jammed: this.on(f.jammed), empty: this.on(f.empty), low: this.on(f.low),
+        leftScoops: est?.leftScoops, lowScoops: this.config!.low_scoops,
+      });
       const meals: Meal[] = f.meals.map((m) => ({ time: this.val(m.time) ?? "", scoops: this.num(m.scoops) ?? 0 }));
       const next = nextMeal(meals, now);
       const last = Date.parse(this.val(f.lastFed) ?? "");
@@ -151,8 +160,8 @@ export class BrinstarPetsCard extends BaseCard<PetsCardConfig> {
       rows.push({
         key: f.entity,
         name: f.name ?? "Feeder",
-        art: feederArt({ fallback, tone: online ? status.tone : "idle" }),
-        status,
+        art: feederArt({ fraction: est?.fraction, fallback, tone: online ? status.tone : "idle" }),
+        status: est ? { ...status, label: `${status.label} · ${Math.round(est.fraction * 100)}% full` } : status,
         fact: html`${Number.isNaN(last) ? "Not fed yet" : html`Fed <b>${lower(when(last, now, lang))}</b>`}${next ? html` · next ${lower(when(next.at, now, lang))}` : nothing}`,
       });
     }

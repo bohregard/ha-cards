@@ -14,12 +14,16 @@ export interface Meal {
 }
 
 export interface FoodEstimate {
-  leftGrams: number;
+  leftScoops: number;
   /** 0..1 of a full hopper. */
   fraction: number;
   /** At the last 7 days' rate; undefined when nothing was dispensed in that time. */
   daysLeft?: number;
 }
+
+/** Scoops in a full hopper, and how many are left when the feeder counts as low. */
+export const DEFAULT_HOPPER_SCOOPS = 110;
+export const DEFAULT_LOW_SCOOPS = 25;
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -50,22 +54,29 @@ export function feedsFromHistory(lastFed: StatePoint[], scoops: StatePoint[]): F
   return feeds;
 }
 
-/** Food left after the scoops dispensed since the hopper was last marked refilled. */
+/**
+ * Food left after the scoops dispensed since the hopper was last marked refilled. `used` is the
+ * feeder's own count; without it, the feeds since `refillAt` are added up, which falls short
+ * once the refill is older than the recorder's history. `empty` (the motor ran and no food fell)
+ * overrules both.
+ */
 export function foodEstimate(o: {
   feeds: Feed[];
+  used?: number;
   refillAt?: number;
-  hopperGrams: number;
-  gramsPerScoop: number;
+  empty?: boolean;
+  hopperScoops: number;
   now: number;
 }): FoodEstimate | undefined {
-  if (o.refillAt === undefined) return undefined;
-  const used = o.feeds.filter((f) => f.at > o.refillAt!).reduce((sum, f) => sum + f.scoops, 0) * o.gramsPerScoop;
-  const leftGrams = Math.max(0, o.hopperGrams - used);
-  const week = o.feeds.filter((f) => f.at > o.now - 7 * DAY).reduce((sum, f) => sum + f.scoops, 0) * o.gramsPerScoop;
+  const since = (t: number) => o.feeds.filter((f) => f.at > t).reduce((sum, f) => sum + f.scoops, 0);
+  const used = o.empty ? o.hopperScoops : o.used ?? (o.refillAt === undefined ? undefined : since(o.refillAt));
+  if (used === undefined) return undefined;
+  const leftScoops = Math.max(0, o.hopperScoops - used);
+  const week = since(o.now - 7 * DAY);
   return {
-    leftGrams,
-    fraction: o.hopperGrams > 0 ? leftGrams / o.hopperGrams : 0,
-    daysLeft: week > 0 ? leftGrams / (week / 7) : undefined,
+    leftScoops,
+    fraction: o.hopperScoops > 0 ? leftScoops / o.hopperScoops : 0,
+    daysLeft: week > 0 ? leftScoops / (week / 7) : undefined,
   };
 }
 
@@ -101,11 +112,21 @@ export function nextMeal(meals: Meal[], now: number): { index: number; at: numbe
   return best;
 }
 
-/** Worst problem first, the same order as the Home dashboard's feeder flags. */
-export function feederStatus(f: { online: boolean; jammed: boolean; empty: boolean; low: boolean }): Status {
+/**
+ * Worst problem first, the same order as the Home dashboard's feeder flags. Food is low when the
+ * feeder says so, or when the estimate is down to `lowScoops`.
+ */
+export function feederStatus(f: {
+  online: boolean;
+  jammed: boolean;
+  empty: boolean;
+  low: boolean;
+  leftScoops?: number;
+  lowScoops?: number;
+}): Status {
   if (!f.online) return { label: "Offline", tone: "error" };
   if (f.jammed) return { label: "Jammed", tone: "error" };
   if (f.empty) return { label: "Out of food", tone: "error" };
-  if (f.low) return { label: "Food low", tone: "warn" };
+  if (f.low || (f.leftScoops ?? Infinity) <= (f.lowScoops ?? DEFAULT_LOW_SCOOPS)) return { label: "Food low", tone: "warn" };
   return { label: "Food OK", tone: "ok" };
 }

@@ -41,34 +41,45 @@ describe("foodEstimate", () => {
     { at: T("2026-11-23T14:00:00Z"), scoops: 3 },
     { at: T("2026-11-24T14:00:00Z"), scoops: 2 },
   ];
-  const base = { feeds, hopperGrams: 1000, gramsPerScoop: 10, now };
+  const base = { feeds, hopperScoops: 110, now };
+  const refillAt = T("2026-11-21T00:00:00Z");
 
-  it("is unknown until the hopper has been marked refilled", () => {
-    expect(foodEstimate({ ...base, refillAt: undefined })).toBeUndefined();
+  it("uses the feeder's own count of scoops since the refill", () => {
+    const e = foodEstimate({ ...base, used: 55, refillAt })!;
+    expect(e.leftScoops).toBe(55);
+    expect(e.fraction).toBeCloseTo(0.5);
   });
 
-  it("subtracts only the scoops dispensed since the refill", () => {
-    const e = foodEstimate({ ...base, refillAt: T("2026-11-21T00:00:00Z") })!;
-    expect(e.leftGrams).toBe(950);
-    expect(e.fraction).toBeCloseTo(0.95);
+  it("needs no refill time when the feeder counts", () => {
+    expect(foodEstimate({ ...base, used: 0 })!.fraction).toBe(1);
+  });
+
+  it("is unknown until the hopper has been marked refilled, when the feeder doesn't count", () => {
+    expect(foodEstimate({ ...base })).toBeUndefined();
+  });
+
+  it("adds up only the feeds since the refill when the feeder doesn't count", () => {
+    expect(foodEstimate({ ...base, refillAt })!.leftScoops).toBe(105);
+  });
+
+  it("is empty when the feeder found no food, whatever the count says", () => {
+    expect(foodEstimate({ ...base, used: 40, empty: true })!.fraction).toBe(0);
+    expect(foodEstimate({ ...base, empty: true })!.fraction).toBe(0);
   });
 
   it("never goes below empty", () => {
-    const e = foodEstimate({ ...base, hopperGrams: 30, refillAt: T("2026-11-21T00:00:00Z") })!;
-    expect(e.leftGrams).toBe(0);
+    const e = foodEstimate({ ...base, used: 130 })!;
+    expect(e.leftScoops).toBe(0);
     expect(e.fraction).toBe(0);
   });
 
   it("projects days left from the last 7 days of feeding", () => {
-    // 4 + 3 + 2 scoops in the last 7 days = 90 g, about 12.86 g a day; 950 g lasts ~73.9 days
-    const e = foodEstimate({ ...base, refillAt: T("2026-11-21T00:00:00Z") })!;
-    expect(e.daysLeft).toBeCloseTo(950 / (90 / 7));
+    // 4 + 3 + 2 scoops in the last 7 days
+    expect(foodEstimate({ ...base, used: 20 })!.daysLeft).toBeCloseTo(90 / (9 / 7));
   });
 
   it("has no days-left figure when nothing was dispensed in the last week", () => {
-    const e = foodEstimate({ ...base, feeds: [], refillAt: T("2026-11-21T00:00:00Z") })!;
-    expect(e.leftGrams).toBe(1000);
-    expect(e.daysLeft).toBeUndefined();
+    expect(foodEstimate({ ...base, feeds: [], used: 20 })!.daysLeft).toBeUndefined();
   });
 });
 
@@ -116,5 +127,17 @@ describe("feederStatus", () => {
     ["fine", ok, "Food OK", "ok"],
   ])("%s", (_, flags, label, tone) => {
     expect(feederStatus(flags)).toEqual({ label, tone });
+  });
+
+  it.each([
+    ["more scoops left than the low mark", 26, "Food OK"],
+    ["the low mark", 25, "Food low"],
+    ["no estimate", undefined, "Food OK"],
+  ])("%s", (_, leftScoops, label) => {
+    expect(feederStatus({ ...ok, leftScoops, lowScoops: 25 }).label).toBe(label);
+  });
+
+  it("puts a jam before a low estimate", () => {
+    expect(feederStatus({ ...ok, jammed: true, leftScoops: 3, lowScoops: 25 }).label).toBe("Jammed");
   });
 });
