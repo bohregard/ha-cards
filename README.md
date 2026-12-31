@@ -57,9 +57,10 @@ navigation_path: /dashboard/vacuum   # optional; where tapping it goes
 
 ## Feeder card
 
-For an ESPHome gravity feeder (built for a Petkit Fresh Element Solo running custom ESPHome firmware) that exposes `sensor.*_last_fed`, `sensor.*_dispensed_food_scoops`, `binary_sensor.*_food_low` / `_food_empty` / `_jammed`, `button.*_dispense_food`, `button.*_reset_food_level_refilled`, `number.*_manual_dispense_scoops` and `time.*_meal_N_time` / `number.*_meal_N_scoops`.
+For an ESPHome gravity feeder (built for a Petkit Fresh Element Solo running custom ESPHome firmware) that exposes `sensor.*_last_fed`, `sensor.*_dispensed_food_scoops`, `sensor.*_scoops_since_refill`, `binary_sensor.*_food_low` / `_food_empty` / `_jammed`, `button.*_dispense_food`, `button.*_reset_food_level_refilled`, `number.*_manual_dispense_scoops` and `time.*_meal_N_time` / `number.*_meal_N_scoops`.
 
-- A drawing of the feeder with the **estimated food left** in the hopper window: the scoops dispensed since **I refilled it** was last pressed, times `grams_per_scoop`, taken off `hopper_grams`. Days left use the last 7 days' rate. Until the button has been pressed once there is no estimate.
+- A drawing of the feeder with the **estimated food left** in the hopper window: the scoops dispensed since **I refilled it** was last pressed, taken off `hopper_scoops`, as a percentage. The count comes from `sensor.*_scoops_since_refill`; without that sensor the card adds up the feeds in the recorder's history, which misses any that were already purged. Days left use the last 7 days' rate.
+- **Food low** shows when the feeder reports it or when `low_scoops` or fewer are left.
 - Status (Food OK / Food low / Out of food / Jammed / Offline), the last feed (and whether it was a scheduled meal or manual), and the next meal.
 - Scoops per day for the last week.
 - **Feed now** with a scoop count (second tap to confirm), **I refilled it** (second tap), mute.
@@ -69,8 +70,8 @@ For an ESPHome gravity feeder (built for a Petkit Fresh Element Solo running cus
 type: custom:brinstar-feeder-card
 entity: sensor.cat_feeder_last_fed   # any entity of the feeder
 name: Feeder            # optional
-hopper_grams: 1300      # optional, what a full hopper holds
-grams_per_scoop: 10     # optional, weigh a few scoops and divide
+hopper_scoops: 110      # optional, scoops in a full hopper
+low_scoops: 25          # optional, "Food low" at this many scoops left
 ```
 
 ## Fountain card
@@ -137,13 +138,15 @@ navigation_path: /dashboard-home/kitchen # optional
 
 ## Pets card
 
-The litter box, feeders and fountain on one card, problems first. Each row has the device's drawing, its status and one fact: the drawer level, when it was fed and the next meal, or the water left and the pump. It has no buttons; it opens `navigation_path`, where the full cards live.
+The litter box, feeders and fountain on one card, problems first. Each row has the device's drawing, its status and one fact: the drawer level, how full the feeder is, when it fed and the next meal, or the water left and the pump. It has no buttons; it opens `navigation_path`, where the full cards live.
 
 ```yaml
 type: custom:brinstar-pets-card
 litter: vacuum.litter_robot_litter_box   # optional
 feeders:                                 # optional, any entity of each feeder
   - { entity: sensor.feeder_1_last_fed, name: Feeder 1 }
+hopper_scoops: 110                       # optional
+low_scoops: 25                           # optional
 fountain: sensor.cat_fountain_water_weight  # optional
 capacity_grams: 3000                     # optional
 navigation_path: /dashboard-home/pets    # optional

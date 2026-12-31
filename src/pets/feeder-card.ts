@@ -1,7 +1,9 @@
 import { html, nothing } from "lit";
 import { state } from "lit/decorators.js";
 import { feederArt } from "../art/feeder";
-import { feedKind, feederStatus, feedsFromHistory, foodEstimate, nextMeal, type Feed, type Meal } from "../lib/feeder";
+import {
+  DEFAULT_HOPPER_SCOOPS, DEFAULT_LOW_SCOOPS, feedKind, feederStatus, feedsFromHistory, foodEstimate, nextMeal, type Feed, type Meal,
+} from "../lib/feeder";
 import { plural, when } from "../lib/format";
 import type { Hass } from "../lib/hass";
 import { fetchHistory, sumPerDay } from "../lib/history";
@@ -10,15 +12,13 @@ import { bars, dayLabels, settingsTitle, stepper, toggle } from "./parts";
 import { petStyles } from "./pet-styles";
 
 export interface FeederCardConfig extends PetCardConfig {
-  /** What a full hopper holds. */
-  hopper_grams?: number;
-  /** Weight of one scoop (weigh a few and divide). */
-  grams_per_scoop?: number;
+  /** Scoops in a full hopper. */
+  hopper_scoops?: number;
+  /** Show "Food low" when this many scoops or fewer are left. */
+  low_scoops?: number;
 }
 
 const DAY = 86_400_000;
-const DEFAULT_HOPPER_G = 1300;
-const DEFAULT_SCOOP_G = 10;
 
 /** An ESPHome cat feeder: food left (estimated), last and next meal, feed now, meal settings. */
 export class BrinstarFeederCard extends PetCard<FeederCardConfig> {
@@ -39,6 +39,7 @@ export class BrinstarFeederCard extends PetCard<FeederCardConfig> {
     return {
       lastFed: this.sib("sensor", "last_fed"),
       scoops: this.sib("sensor", "dispensed_food_scoops"),
+      used: this.sib("sensor", "scoops_since_refill"),
       signal: this.sib("sensor", "signal"),
       low: this.sib("binary_sensor", "food_low"),
       empty: this.sib("binary_sensor", "food_empty"),
@@ -95,13 +96,14 @@ export class BrinstarFeederCard extends PetCard<FeederCardConfig> {
     const lang = this.language();
     const name = this.config!.name ?? "Feeder";
     const online = this.st(i.signal)?.state !== "unavailable" && this.st(this.config!.entity)?.state !== "unavailable";
-    const status = feederStatus({ online, jammed: this.on(i.jammed), empty: this.on(i.empty), low: this.on(i.low) });
-    const est = foodEstimate({
-      feeds: this.feeds,
-      refillAt: this.refillAt(),
-      hopperGrams: this.config!.hopper_grams ?? DEFAULT_HOPPER_G,
-      gramsPerScoop: this.config!.grams_per_scoop ?? DEFAULT_SCOOP_G,
-      now,
+    const used = this.num(i.used);
+    // A feeder that counts but is offline has no estimate; the history sum would show a different level.
+    const est = i.used && used === undefined
+      ? undefined
+      : foodEstimate({ feeds: this.feeds, used, refillAt: this.refillAt(), empty: this.on(i.empty), hopperScoops: this.config!.hopper_scoops ?? DEFAULT_HOPPER_SCOOPS, now });
+    const status = feederStatus({
+      online, jammed: this.on(i.jammed), empty: this.on(i.empty), low: this.on(i.low),
+      leftScoops: est?.leftScoops, lowScoops: this.config!.low_scoops,
     });
     const meals = this.meals();
     const lastAt = Date.parse(this.val(i.lastFed) ?? "");
@@ -123,10 +125,12 @@ export class BrinstarFeederCard extends PetCard<FeederCardConfig> {
           </div>
           <span class="status" data-tone=${status.tone}>${status.label}</span>
           ${est
-            ? html`<span class="line num"><b>≈ ${Math.round(est.leftGrams / 10) * 10} g left</b>${est.daysLeft !== undefined
+            ? html`<span class="line num"><b>≈ ${Math.round(est.fraction * 100)}% full</b>${est.daysLeft !== undefined
                   ? ` · ${est.daysLeft < 1 ? "under a day" : `about ${plural(Math.round(est.daysLeft), "day")}`}`
                   : nothing}</span>`
-            : html`<span class="line">Tap <b>I refilled it</b> after filling to start the food estimate</span>`}
+            : i.used
+              ? nothing
+              : html`<span class="line">Tap <b>I refilled it</b> after filling to start the food estimate</span>`}
           ${Number.isNaN(lastAt)
             ? html`<span class="line">Not fed yet</span>`
             : html`<span class="line">Last <b>${when(lastAt, now, lang)}</b> · ${kind !== undefined ? `Meal ${kind + 1}` : "Manual"}${lastScoops !== undefined
@@ -223,8 +227,8 @@ export class BrinstarFeederCard extends PetCard<FeederCardConfig> {
           ${i.mute ? html`<div class="row"><span class="label">Mute sounds</span>${toggle(this.on(i.mute), "Mute sounds", () => this.toggle(i.mute))}</div>` : nothing}
         </div>
         <span class="note">
-          Estimate: ${this.config!.hopper_grams ?? DEFAULT_HOPPER_G} g hopper, ${this.config!.grams_per_scoop ?? DEFAULT_SCOOP_G} g per scoop
-          (card options <code>hopper_grams</code>, <code>grams_per_scoop</code>).
+          Estimate: ${plural(this.config!.hopper_scoops ?? DEFAULT_HOPPER_SCOOPS, "scoop")} in a full hopper, low at ${this.config!.low_scoops ?? DEFAULT_LOW_SCOOPS}
+          (card options <code>hopper_scoops</code>, <code>low_scoops</code>).
         </span>
       </section>
     `;

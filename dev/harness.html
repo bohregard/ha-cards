@@ -115,6 +115,17 @@
   const stem = (re) => (ids.map((id) => id.match(re)).find(Boolean) ?? [])[1];
   const F = stem(/^sensor\.(.+)_last_fed$/);
   const feeder = (extra) => (set) => { set(`button.${F}_reset_food_level_refilled`, daysAgo(3)); extra?.(set); };
+  // The feeder's own count since the refill (newer firmware than the recording).
+  const counted = (stem, n) => ({
+    mutate: (set, states) => {
+      const id = `sensor.${stem}_scoops_since_refill`;
+      states[id] = { ...states[`sensor.${stem}_dispensed_food_scoops`], entity_id: id, state: String(n) };
+      set(`button.${stem}_reset_food_level_refilled`, daysAgo(3));
+    },
+    entities: { [`sensor.${stem}_scoops_since_refill`]: { ...fx.entities[`sensor.${stem}_dispensed_food_scoops`], entity_id: `sensor.${stem}_scoops_since_refill` } },
+  });
+  const count = (n) => ({ config: FEEDER, ...counted(F, n) });
+  const FEEDER = { type: "custom:brinstar-feeder-card", entity: `sensor.${F}_last_fed`, name: "Feeder 1", hopper_scoops: 110, low_scoops: 25 };
   const W = stem(/^sensor\.(.+)_water_weight$/);
   const L = stem(/^vacuum\.(.+)_litter_box$/);
   const laser = Object.values(fx.entities).find((e) => e.translation_key === "laser_dirty")?.entity_id;
@@ -122,10 +133,15 @@
 
   const SUITES = {
     feeder: {
-      config: { type: "custom:brinstar-feeder-card", entity: `sensor.${F}_last_fed`, name: "Feeder 1", hopper_grams: 1300, grams_per_scoop: 10 },
+      config: FEEDER,
       cases: {
         "live (never refilled)": null,
-        "refilled 3 days ago": feeder(),
+        "refilled 3 days ago, no count": feeder(),
+        "just refilled": count(0),
+        "26 scoops left": count(84),
+        "25 scoops left": count(85),
+        "12 scoops left": count(98),
+        "over the estimate": count(120),
         low: feeder((set) => set(`binary_sensor.${F}_food_low`, "on")),
         empty: feeder((set) => { set(`binary_sensor.${F}_food_low`, "on"); set(`binary_sensor.${F}_food_empty`, "on"); }),
         jammed: feeder((set) => set(`binary_sensor.${F}_jammed`, "on")),
@@ -191,6 +207,8 @@
       cases: {
         live: null,
         "all fine": (set) => { set(`sensor.${Lb}_waste_drawer`, "30"); set(`sensor.${Lb}_status_code`, "rdy"); set(`sensor.${Wt}_water_weight`, "2600"); },
+        "feeder counted, half full": { config: P, ...counted(F0, 55) },
+        "feeder counted, low": { config: P, ...counted(F0, 85) },
         "drawer full, feeder jammed": (set) => { set(`sensor.${Lb}_waste_drawer`, "88"); set(`sensor.${Lb}_status_code`, "dfs"); set(`binary_sensor.${F0}_jammed`, "on"); },
         "fountain empty": (set) => { set(`sensor.${Wt}_water_weight`, "1150"); set(`binary_sensor.${Wt}_water_empty`, "on"); set(`binary_sensor.${Wt}_water_low`, "on"); set(`binary_sensor.${Wt}_pump_running`, "off"); },
         "litter box offline": (set) => set(P.litter, "unavailable"),
@@ -738,14 +756,14 @@
     if (q.get("only") && q.get("only") !== suite) continue;
     app.insertAdjacentHTML("beforeend", `<h2>${suite}</h2><div class="grid" id="g-${suite}"></div>`);
     for (const [label, spec] of Object.entries(cases)) {
-      const { config: cfg = config, mutate, replies } = spec && typeof spec === "object" ? spec : { mutate: spec };
+      const { config: cfg = config, mutate, replies, entities: own } = spec && typeof spec === "object" ? spec : { mutate: spec };
       const cell = document.createElement("div");
       cell.className = "cell";
       if (w && !q.get("w")) cell.style.width = `${w}px`;
       cell.innerHTML = `<small>${label}</small>`;
       const card = document.createElement(cfg.type.replace("custom:", ""));
       card.setConfig(cfg);
-      card.hass = hassWith(mutate, replies, entities);
+      card.hass = hassWith(mutate, replies, { ...entities, ...own });
       cell.append(card);
       document.getElementById(`g-${suite}`).append(cell);
       if (label === "settings") card.updateComplete.then(() => { card.settings = true; });
